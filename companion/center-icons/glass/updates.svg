@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="64" height="64" viewBox="0 0 64 64">
+<title>Updates</title>
+<defs>
+<linearGradient id="updates-standard-light" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#DCFFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#6EFAFF" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#20DFFF" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#00A9ED" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="updates-standard-edge" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#B9FFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#54EAF9" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#0DCCEE" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#047CCE" stop-opacity="1.0000"/></linearGradient>
+</defs>
+<g id="updates-standard-layer1" inkscape:groupmode="layer" inkscape:label="Cycle">
+<path d="M8 26A25 25 0 0 1 54 20M56 38A25 25 0 0 1 10 44" fill="none" opacity="0.0252" stroke="#00DFFF" stroke-width="13.02" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 26A25 25 0 0 1 54 20M56 38A25 25 0 0 1 10 44" fill="none" opacity="0.0465" stroke="#00DFFF" stroke-width="11.3352" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 26A25 25 0 0 1 54 20M56 38A25 25 0 0 1 10 44" fill="none" opacity="0.0853" stroke="#00DFFF" stroke-width="9.51" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 26A25 25 0 0 1 54 20M56 38A25 25 0 0 1 10 44" fill="none" opacity="0.1202" stroke="#00DFFF" stroke-width="7.9656" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 26A25 25 0 0 1 54 20M56 38A25 25 0 0 1 10 44" fill="none" opacity="0.1589" stroke="#00DFFF" stroke-width="6.5616" stroke-linejoin="round" stroke-linecap="round"/><path d="M8 26A25 25 0 0 1 54 20M56 38A25 25 0 0 1 10 44" fill="none" opacity="1" stroke="url(#updates-standard-light)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M57 10V25H41ZM7 54V39H23Z" fill="url(#updates-standard-light)" opacity="1" stroke="url(#updates-standard-edge)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+</svg>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="64" height="64" viewBox="0 0 64 64">
+<title>Displays</title>
+<defs>
+<linearGradient id="displays-standard-edge" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#B9FFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#54EAF9" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#0DCCEE" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#047CCE" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="displays-standard-light" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#DCFFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#6EFAFF" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#20DFFF" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#00A9ED" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="displays-standard-marine" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#265FBB" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#163D97" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#092563" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#08133B" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="displays-standard-crystal" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#217EAB" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#103A62" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#092142" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#04132C" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="displays-standard-rim" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#FFFFFF" stop-opacity="0.9098"/><stop offset="0.25000" stop-color="#FFFFFF" stop-opacity="0.5490"/><stop offset="0.50000" stop-color="#ECF9FF" stop-opacity="0.2000"/><stop offset="0.75000" stop-color="#132455" stop-opacity="0.0784"/><stop offset="1.00000" stop-color="#091633" stop-opacity="0.4000"/></linearGradient>
+<linearGradient id="displays-standard-veil" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#FFFFFF" stop-opacity="0.6118"/><stop offset="0.33333" stop-color="#C4F4FF" stop-opacity="0.2745"/><stop offset="0.66667" stop-color="#98E5FF" stop-opacity="0.0667"/><stop offset="1.00000" stop-color="#50A2FF" stop-opacity="0.0000"/></linearGradient>
+</defs>
+<g id="displays-standard-layer1" inkscape:groupmode="layer" inkscape:label="Stand">
+<rect x="28" y="43" width="8" height="12" rx="1" fill="url(#displays-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="17" y="53" width="30" height="4" rx="2" fill="url(#displays-standard-light)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="displays-standard-layer2" inkscape:groupmode="layer" inkscape:label="Display">
+<g transform="translate(0 1.7)" opacity="1"><rect x="4" y="8" width="56" height="38" rx="5" fill="url(#displays-standard-marine)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/></g><rect x="4" y="8" width="56" height="38" rx="5" fill="url(#displays-standard-crystal)" opacity="1" stroke="url(#displays-standard-rim)" stroke-width="0.72" stroke-linejoin="round" stroke-linecap="round"/><rect x="4" y="8" width="56" height="38" rx="5" fill="none" opacity="1" stroke="url(#displays-standard-edge)" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M6 28V14Q6 10 10 10H53Z" fill="url(#displays-standard-veil)" opacity="0.73" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+</svg>

@@ -1,0 +1,21 @@
+<schemalist><schema id="org.gnome.shell.extensions.zorin11" path="/org/gnome/shell/extensions/zorin11/">
+<key name="start" type="as"><default>['&lt;Control&gt;Escape']</default></key>
+<key name="search" type="as"><default>['&lt;Super&gt;s']</default></key>
+<key name="explorer" type="as"><default>['&lt;Super&gt;e']</default></key>
+<key name="settings" type="as"><default>['&lt;Super&gt;i']</default></key>
+<key name="quick" type="as"><default>['&lt;Super&gt;a']</default></key>
+<key name="notifications" type="as"><default>['&lt;Super&gt;n']</default></key>
+<key name="snap" type="as"><default>['&lt;Super&gt;z']</default></key>
+<key name="tasks" type="as"><default>['&lt;Super&gt;Tab']</default></key>
+<key name="new-desktop" type="as"><default>['&lt;Super&gt;&lt;Control&gt;d']</default></key>
+<key name="previous-desktop" type="as"><default>['&lt;Super&gt;&lt;Control&gt;Left']</default></key>
+<key name="next-desktop" type="as"><default>['&lt;Super&gt;&lt;Control&gt;Right']</default></key>
+<key name="close-desktop" type="as"><default>['&lt;Super&gt;&lt;Control&gt;F4']</default></key>
+<key name="groups" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;f']</default></key>
+<key name="terminal" type="as"><default>['&lt;Super&gt;t', '&lt;Control&gt;&lt;Alt&gt;t']</default></key><key name="switch-next" type="as"><default>['&lt;Alt&gt;Tab']</default></key><key name="switch-previous" type="as"><default>['&lt;Shift&gt;&lt;Alt&gt;Tab']</default></key>
+<key name="start-connector" type="s"><default>''</default><summary>Preferred monitor connector for keyboard Start and Search. Empty follows the primary or pointer preference.</summary></key>
+<key name="start-at-pointer" type="b"><default>false</default><summary>Open Start and Search keyboard shortcuts on the display containing the pointer</summary></key>
+<key name="start-button" type="s"><default>''</default><summary>Start button image</summary><description>Absolute path of the taskbar Start button image chosen in Search &amp; Start settings; empty uses the bundled Windows 11 icon.</description></key>
+<key name="adaptive-taskbar-center" type="b"><default>true</default><summary>Adaptive taskbar centering</summary><description>Keep taskbar apps on the screen centre while they fit and move them into the free space beside the tray when they would be clipped, like Windows 11.</description></key>
+<key name="tray-drawer" type="b"><default>true</default><summary>Fold tray icons behind an arrow</summary><description>Open hidden tray icons in a flyout so the taskbar never moves.</description></key>
+<key name="maximize-hover" type="b"><default>false</default><summary>Maximize hover</summary><description>Show Snap Layouts when a supported app exposes its maximize button through accessibility.</description></key></schema></schemalist>

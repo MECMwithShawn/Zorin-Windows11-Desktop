@@ -1,0 +1,88 @@
+#panel .panel-button.zorin11-taskbar-button:focus {
+    background-color: rgba(99, 190, 255, 0.20);
+    box-shadow: inset 0 0 0 2px #a5dcff;
+}
+
+#panel .panel-button.zorin11-taskbar-high-contrast {
+    background-color: #000;
+    color: #fff;
+}
+
+#panel .panel-button.zorin11-taskbar-high-contrast:hover {
+    background-color: #262626;
+}
+
+#panel .panel-button.zorin11-taskbar-high-contrast:focus {
+    background-color: #000;
+    box-shadow: inset 0 0 0 2px #fff;
+}
+
+/* Keep geometry here. The Shell overlay supplies Snap fills with the menu palette. */
+.popup-menu-content.snap-assistant {
+    color: #f4f8fc;
+    border: 1px solid #697c8c;
+    border-radius: 0 0 12px 12px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.40);
+}
+
+.popup-menu-content.snap-assistant .snap-assist-tile {
+    transition-duration: 0ms;
+}
+
+/* Zorin Tiling Shell's window suggestions use a separate preview container from Overview. */
+.selection-tile-preview .popup-window-preview-container {
+    box-shadow: inset 0 0 0 1px #697c8c;
+}
+
+.selection-tile-preview .popup-window-preview-container .window-caption {
+    color: #f4f8fc;
+    box-shadow: inset 0 0 0 1px #79d9ff;
+}
+
+#preview-menu .zorin11-snap-group-card {
+    color: #f4f8fc;
+    box-shadow: inset 0 0 0 1px #697c8c;
+    border-radius: 8px;
+}
+
+#preview-menu .zorin11-snap-group-card:hover,
+#preview-menu .zorin11-snap-group-card:focus {
+    box-shadow: inset 0 0 0 2px #79d9ff;
+}
+
+#preview-menu .zorin11-snap-group-content {
+    spacing: 5px;
+}
+
+#preview-menu .zorin11-snap-group-title {
+    font-weight: bold;
+}
+
+#preview-menu .zorin11-snap-group-mosaic {
+    background-color: #151d24;
+    border-radius: 4px;
+}
+
+/* Keep the miniature windows visible when the optional overlay is off. */
+.zorin11-snap-group-cell { background-color: #36424c; }
+
+/* Hidden tray icons open here, beside the taskbar, so its icons never move. */
+#panel.zorin11-tray-flyout {
+    background-color: rgba(32, 38, 46, 0.97);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    height: 40px;
+    margin: 0;
+    padding: 4px;
+}
+
+/* The right side of the taskbar follows Settings > Taskbar > Icon size. */
+#panel.zorin11-bar-large .panel-button .system-status-icon,
+#panel.zorin11-bar-large .panel-button.clock-display .messages-indicator { icon-size: 20px; }
+#panel.zorin11-bar-large .panel-button { font-size: 12.5pt; }
+#panel.zorin11-tray-flyout.zorin11-bar-large { height: 44px; }
+#panel.zorin11-bar-xlarge .panel-button .system-status-icon,
+#panel.zorin11-bar-xlarge .panel-button.clock-display .messages-indicator { icon-size: 24px; }
+#panel.zorin11-bar-xlarge .panel-button { font-size: 14pt; }
+#panel.zorin11-tray-flyout.zorin11-bar-xlarge { height: 48px; }

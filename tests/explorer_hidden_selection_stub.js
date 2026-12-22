@@ -1,0 +1,16 @@
+window.zlog=[];window.webkit={messageHandlers:{desktop:{postMessage:m=>zlog.push(m)}}};
+const row=(n)=>({name:n,path:'/test/'+n,folder:false,type:'Text',size:1,date:'',modified:1});
+const base={mode:'explorer',path:'/test',title:'test',places:[],clouds:[]};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const item=n=>[...document.querySelectorAll('.file-item')].find(e=>e.title===n);
+(async()=>{await wait(300);
+ window.receive({type:'state',data:{...base,entries:[row('old.txt'),row('new.txt')]}});await wait(200);
+ item('old.txt').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait(100);
+ window.receive({type:'state',data:{...base,search:'new.txt',entries:[row('new.txt')]}});await wait(200);
+ item('new.txt').dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));await wait(100);
+ const shell=document.querySelector('.explorer-shell');
+ shell.dispatchEvent(new KeyboardEvent('keydown',{key:'x',ctrlKey:true,bubbles:true}));await wait(100);
+ shell.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true}));await wait(200);
+ document.querySelector('.file-modal form')?.requestSubmit();await wait(200);
+ document.title='LOG:'+JSON.stringify(zlog.filter(m=>/file-(cut|rename)/.test(m)));
+})();

@@ -1,0 +1,143 @@
+/* WebKit user layer for the companion only. Keep all layout and hit targets
+   in the original bundle, including the user's choice of Start geometry. */
+:root {
+    --midnight-base: #192a3b;
+    --midnight-veil: linear-gradient(125deg, #233c53dc, #203448e6 48%, #192a3be8);
+    --midnight-pane: #ffffff0d;
+    --midnight-popover: linear-gradient(125deg, #233c53, #203448 48%, #192a3b);
+    --midnight-rim: #c9e6ff33;
+    --midnight-soft: #c1cdd9;
+    --midnight-light: inset 0 1px #ffffff0d, 0 1px 2px #0000000f;
+    --midnight-selection: #ffffff14;
+}
+.settings-shell, .start-shell, .explorer-shell, .quick-shell, .notification-flyout,
+.control-flyout, .groups-manager {
+    --midnight-canvas: var(--midnight-veil), var(--glass-image, none) center / cover, var(--midnight-base);
+    border-color: #c9e6ff45 !important;
+    box-shadow: inset 0 1px #e1f3ff1c !important;
+    color: #f4f7fb !important;
+}
+/* One finish for every surface. Start still honors its transparency setting. */
+.groups-manager, .explorer-shell, .start-shell::after,
+.quick-shell::after, .control-flyout::after, .notification-flyout::after {
+    background: var(--midnight-canvas) !important;
+}
+.quick-shell::before,
+.control-flyout::before, .notification-flyout::before {
+    background-image: none !important;
+}
+.start-shell, .quick-shell, .notification-flyout, .control-flyout {
+    background: var(--midnight-base) !important;
+}
+[data-start-transparent] .start-shell { background: transparent !important; }
+
+/* Keep the canvas visible in the navigation rail and between raised cards. */
+.group-card, .search-detail,
+.notification-group, .app-category, .flyout-tile:not(.enabled), .flyout-network {
+    background: var(--midnight-pane) !important;
+    border-color: var(--midnight-rim) !important;
+    box-shadow: var(--midnight-light) !important;
+}
+.start-modern .classic-right {
+    background: #182d425e !important;
+    border-color: var(--midnight-rim) !important;
+}
+.group-titlebar {
+    background: linear-gradient(110deg, #2b445c, #1a2f43) !important;
+}
+.settings-content h1 > span, .setting-row small, .settings-profile small,
+.flyout-tile-detail, .unified-status, .file-date, .file-type, .file-size,
+.notification-card-top, .settings-note, .recommended-item small {
+    color: var(--midnight-soft) !important;
+}
+.unified-search .unified-result.selected, .modern-tabs button.selected {
+    background: var(--midnight-selection) !important;
+    box-shadow: inset 0 0 0 1px #97d7ff29 !important;
+}
+.notification-pane { background: #182d425e !important; }
+.start-footer, .flyout-footer, .quick-shell footer, .calendar-pane {
+    background: #13273b80 !important;
+    border-color: var(--midnight-rim) !important;
+}
+.search-box:not(.classic-search), .start-modern .classic-search,
+.launcher-search, .fullscreen-search {
+    background: #1b1c1e !important;
+    border-color: #badaff45 !important;
+    border-bottom-color: #a8d5ff91 !important;
+    box-shadow: inset 0 2px 5px #010b2133 !important;
+}
+.search-box:not(.classic-search) {
+    border-bottom-color: var(--accent, #60cdff) !important;
+}
+
+.context-menu, .explorer-menu, .session-menu, .start-folder-dialog,
+.file-modal form, .transfer-dialog, .notification-confirm, .flyout-toast,
+.settings-toast, .file-toast, .toast, .fence-toast {
+    background: var(--midnight-popover) !important;
+    border-color: #a8d9ff54 !important;
+    box-shadow: inset 0 1px #c4e4ff14, 0 8px 24px #000a2294 !important;
+}
+.desktop-group, .fence:not(.light):not(.dropping) {
+    border-color: var(--midnight-rim) !important;
+    box-shadow: var(--midnight-light) !important;
+}
+.small-button, .setting-button, .notification-actions button {
+    background: #ffffff11 !important;
+    border-color: var(--midnight-rim) !important;
+}
+.app-tile:not(.drag-over):hover, .app-row:hover, .recommended-item:hover,
+.settings-sidebar nav button:hover,
+.small-button:hover, .setting-button:hover,
+.context-menu button:hover, .explorer-menu button:hover, .session-menu button:hover,
+.flyout-tile:not(.enabled):hover, .flyout-network:hover {
+    background: #ffffff1a !important;
+    box-shadow: inset 0 0 0 1px #bdeaff29 !important;
+}
+.fence:not(.light) .fence-titlebar {
+    background: #ffffff0a !important;
+}
+
+/* Match the native Control Center to Settings, including local wallpaper frost. */
+.settings-shell {
+    color: #f4f7fb !important;
+    background: var(--midnight-canvas) !important;
+}
+.settings-titlebar { background: linear-gradient(110deg, #2b445c, #1a2f43) !important; }
+.settings-sidebar { background: #182d425e !important; }
+.settings-sidebar nav button.selected { background: #ffffff11 !important; box-shadow: none !important; }
+.settings-search { background: #1b1c1e !important; border-color: #ffffff19 !important; border-bottom-color: #ffffff70 !important; }
+.settings-search:focus-within { border-bottom-color: var(--accent, #60cdff) !important; }
+.settings-shell .setting-card, .settings-shell .setting-row {
+    background: #ffffff0d !important;
+    border-color: #ffffff11 !important;
+    box-shadow: 0 1px 2px #0000000f !important;
+}
+.settings-shell .setting-card .setting-row { background: transparent !important; box-shadow: none !important; }
+.settings-shell button.setting-row:hover { background: #ffffff15 !important; }
+
+/* File Explorer: the Settings title bar, navigation rail, fields and cards. */
+.explorer-title { background: linear-gradient(110deg, #2b445c, #1a2f43) !important; }
+.explorer-shell.inactive .explorer-title { background: #1a2f43 !important; }
+.explorer-tab.active { background: #ffffff14 !important; border-color: #ffffff19 !important; }
+.explorer-addressbar, .explorer-commandbar, .explorer-status, .explorer-files, .explorer-landing {
+    background: transparent !important;
+    border-color: #ffffff11 !important;
+}
+.explorer-sidebar, .explorer-details, .explorer-shell .explorer-preview {
+    background: #182d425e !important;
+    border-color: #ffffff11 !important;
+}
+.explorer-shell .address, .explorer-shell .folder-search {
+    background: #1b1c1e !important;
+    border-color: #ffffff19 !important;
+    border-bottom-color: #ffffff70 !important;
+}
+.explorer-shell .address:focus-within, .explorer-shell .folder-search:focus-within {
+    border-bottom-color: var(--accent, #60cdff) !important;
+}
+/* The header row stays opaque because files scroll underneath it. */
+.file-columns { background: #203448 !important; border-color: #ffffff11 !important; }
+.explorer-sidebar button.selected:not(.side-before):not(.side-after),
+.file-item.selected { background: #ffffff1f !important; box-shadow: none !important; }
+.explorer-sidebar button:hover:not(.selected):not(.side-before):not(.side-after),
+.file-item:hover:not(.selected) { background: #ffffff11 !important; }

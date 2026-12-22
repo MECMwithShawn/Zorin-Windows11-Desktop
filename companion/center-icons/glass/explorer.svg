@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="64" height="64" viewBox="0 0 64 64">
+<title>File tools</title>
+<defs>
+<linearGradient id="explorer-compact-graph" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#364C64" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#203650" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#101F38" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#0A1428" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="explorer-compact-edge" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#B9FFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#54EAF9" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#0DCCEE" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#047CCE" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="explorer-compact-crystal" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#217EAB" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#103A62" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#092142" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#04132C" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="explorer-compact-veil" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#FFFFFF" stop-opacity="0.6118"/><stop offset="0.33333" stop-color="#C4F4FF" stop-opacity="0.2745"/><stop offset="0.66667" stop-color="#98E5FF" stop-opacity="0.0667"/><stop offset="1.00000" stop-color="#50A2FF" stop-opacity="0.0000"/></linearGradient>
+</defs>
+<g id="explorer-compact-layer1" inkscape:groupmode="layer" inkscape:label="Spine">
+<path d="M5 15Q5 11 10 11H23L30 17H54Q59 17 59 22V49H5Z" fill="url(#explorer-compact-graph)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><path d="M5 15Q5 11 10 11H23L30 17H54Q59 17 59 22V49H5Z" fill="none" opacity="1" stroke="url(#explorer-compact-edge)" stroke-width="3.45" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="10" y="21" width="43" height="22" rx="2" fill="url(#explorer-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="explorer-compact-layer2" inkscape:groupmode="layer" inkscape:label="Front">
+<path d="M4 30Q4 27 7 27H29L35 23H56Q60 23 60 27L58 49Q58 54 53 54H11Q6 54 6 49Z" fill="url(#explorer-compact-crystal)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 30Q4 27 7 27H29L35 23H56Q60 23 60 27L58 49Q58 54 53 54H11Q6 54 6 49Z" fill="none" opacity="1" stroke="url(#explorer-compact-edge)" stroke-width="3.45" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M6 29H30L35 25H55Q31 30 7 44Z" fill="url(#explorer-compact-veil)" opacity="0.35" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+</svg>

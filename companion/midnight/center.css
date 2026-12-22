@@ -1,0 +1,127 @@
+/* Same logical pixels as the Settings window. GTK applies monitor scaling. */
+#center .sidebar-box { min-width: 248px; padding: 10px 16px 16px; border: 0; }
+#center .profile { min-height: 80px; }
+#center .profile .secondary { font-size: 12px; }
+#center .account-name { font-size: 16px; font-weight: 600; }
+#center .sidebar-box entry { min-height: 31px; padding: 0 12px; font-size: 13px; }
+#center .navigation row { min-height: 37px; padding: 0 12px; border-radius: 4px; }
+#center .navigation row label { font-size: 14px; }
+#center .content { padding: 7px 16px 8px 6px; }
+#center .page-title { margin: 0 0 32px; }
+#center .heading { font-size: 28px; font-weight: 600; letter-spacing: -.4px; }
+#center .device { min-width: 136px; min-height: 76px; margin: 1px 0; }
+#center .model-name { font-size: 18px; font-weight: 600; }
+#center .health { padding: 6px 14px; }
+#center .health-title { font-size: 14px; font-weight: 600; }
+#center .os-name, #center .maintenance-note { font-size: 12px; }
+#center .section-heading { margin: 24px 0 10px; font-size: 17px; font-weight: 600; }
+#center .acrylic { margin: 0 1px 1px; border: 1px solid alpha(@theme_fg_color,.12); border-radius: 7px; }
+#center .performance { padding: 0 20px; }
+#center .meter { min-height: 52px; }
+#center .meter-name { min-width: 92px; font-size: 14px; }
+#center .meter-value { min-width: 56px; font-size: 14px; }
+#center .maintenance { padding: 0 12px 0 16px; }
+#center .maintenance-row { min-height: 70px; }
+#center .maintenance-title { font-size: 14px; }
+#center .task { min-width: 146px; padding: 5px 12px; }
+#center .route, #center .forward { padding: 4px; }
+#center.compact .sidebar-box { min-width: 202px; padding: 8px; }
+#center.compact .navigation row { padding: 0 8px; }
+#center.compact .content { padding: 0; }
+#center.compact .meter { min-height: 40px; }
+#center.compact .meter-name { min-width: 65px; }
+#center.compact .section-heading { margin: 14px 0 7px; }
+#center.compact .page-title { margin-bottom: 12px; }
+#center.compact .maintenance-row { min-height: 58px; }
+#center.compact .task { min-width: 126px; padding: 4px 8px; }
+#center.compact .health { padding: 4px 6px; }
+
+/* Scoped to one window. High contrast and the native appearance bypass it. */
+#center.midnight {
+    background: linear-gradient(125deg, #233c53, #203448 48%, #192a3b);
+    color: #f4f7fb;
+    font-family: 'Selawik', 'Segoe UI', sans-serif;
+    font-size: 14px;
+}
+#center.midnight decoration { border: 1px solid rgba(201,230,255,.27); border-radius: 8px; }
+#center.midnight headerbar {
+    min-height: 40px; padding: 0 0 0 10px; margin: 0;
+    background: linear-gradient(110deg, #2b445c, #1a2f43);
+    color: #f4f7fb; box-shadow: none; border: 0;
+}
+#center.midnight headerbar .caption { font-size: 12px; font-weight: 400; }
+#center.midnight .sidebar-box { background: rgba(24,45,66,.37); }
+#center.midnight .avatar { border-radius: 50%; background: rgba(255,255,255,.09); }
+#center.midnight .navigation, #center.midnight viewport, #center.midnight scrolledwindow,
+#center.midnight .navigation row { background: transparent; border: none; box-shadow: none; }
+#center.midnight .navigation row:hover { background: rgba(255,255,255,.045); }
+#center.midnight .navigation row:selected {
+    background: rgba(255,255,255,.065);
+    box-shadow: inset 3px 0 #60cdff;
+}
+#center.midnight .navigation row label, #center.midnight label { color: #f4f7fb; text-shadow: none; }
+#center.midnight label.secondary, #center.midnight .os-name,
+#center.midnight .maintenance-note { color: #c1cdd9; }
+#center.midnight label.review { color: #ffdc8b; }
+#center.midnight .device {
+    background: linear-gradient(130deg, #4270a3, #1a3752);
+    border: 1px solid rgba(255,255,255,.22); border-radius: 5px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.18);
+}
+#center.midnight .tile, #center.midnight .acrylic {
+    background: rgba(255,255,255,.052);
+    border: 1px solid rgba(255,255,255,.065); border-radius: 7px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+#center.midnight .device-card { background: transparent; border: 0; box-shadow: none; }
+#center.midnight .acrylic separator { background: rgba(255,255,255,.095); min-height: 1px; }
+#center.midnight .device-card separator { background: transparent; }
+#center.midnight progressbar trough, #center.midnight progressbar progress {
+    min-height: 5px; border: none; border-radius: 4px; box-shadow: none;
+}
+#center.midnight progressbar trough { background: rgba(255,255,255,.16); }
+#center.midnight progressbar progress { background: #60cdff; }
+#center.midnight button, #center.midnight entry {
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.105);
+    color: #f5f9ff; text-shadow: none; box-shadow: none; -gtk-icon-shadow: none; border-radius: 4px;
+}
+#center.midnight button:hover { background: rgba(255,255,255,.12); }
+#center.midnight button:checked { background: rgba(96,205,255,.19); }
+#center.midnight button:disabled { opacity: .52; }
+#center.midnight button:focus, #center.midnight .navigation row:focus {
+    outline-color: #80d8ff; outline-offset: -3px;
+}
+#center.midnight headerbar button, #center.midnight button.reload, #center.midnight button.health,
+#center.midnight button.forward, #center.midnight button.route {
+    background: transparent; border-color: transparent; box-shadow: none; color: #fff;
+}
+#center.midnight headerbar button { padding: 0 6px; margin: 0; min-height: 30px; }
+#center.midnight headerbar button.titlebutton { min-width: 46px; min-height: 40px; padding: 0; border: 0; border-radius: 0; }
+#center.midnight headerbar button:hover, #center.midnight button.reload:hover,
+#center.midnight button.health:hover, #center.midnight button.forward:hover, #center.midnight button.route:hover,
+#center.midnight button.health:checked { background: rgba(255,255,255,.08); }
+#center.midnight headerbar button.close:hover { background: #c42b1c; }
+#center.midnight button.task { font-size: 13px; }
+#center.midnight .sidebar-box entry {
+    background: #1b1c1e; border: 1px solid rgba(255,255,255,.1);
+    border-bottom-color: rgba(255,255,255,.44); color: #f4f4f4;
+}
+#center.midnight .sidebar-box entry:focus { border-bottom-color: #60cdff; box-shadow: inset 0 -1px #60cdff; }
+#center.midnight .sidebar-box entry selection { background-color: #137dba; }
+#center.midnight popover, #center.midnight menu, #center.midnight list:not(.navigation),
+#center.midnight treeview, #center.midnight textview text, #center.midnight flowbox {
+    background: #203448; color: #fff;
+}
+#center.midnight popover { border: 1px solid rgba(185,219,255,.4); }
+#center.midnight treeview:selected, #center.midnight list:not(.navigation) row:selected { background: #245c94; }
+#center.midnight switch { background: rgba(255,255,255,.18); border-color: #7394bf; }
+#center.midnight switch slider { background: #e4effe; border-color: transparent; }
+#center.midnight switch:checked { background: #1a88c8; }
+#center.midnight radio, #center.midnight check { background: #142a48; border-color: #99b7dd; }
+#center.midnight radio:checked, #center.midnight check:checked { background: #147ec4; color: white; }
+
+#center.midnight button.device-info {
+    min-height: 18px; padding: 0; border: 0; background: transparent; font-size: 12px;
+}
+#center.midnight button.device-info label { color: #60cdff; }
+#center.midnight button.device-info:hover label { color: #a7e6ff; }

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="64" height="64" viewBox="0 0 64 64">
+<title>Privacy &amp; security</title>
+<defs>
+<linearGradient id="privacy-compact-graph" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#364C64" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#203650" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#101F38" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#0A1428" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="privacy-compact-edge" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#B9FFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#54EAF9" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#0DCCEE" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#047CCE" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="privacy-compact-crystal" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#217EAB" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#103A62" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#092142" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#04132C" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="privacy-compact-bevel" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#94D4EE" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#467493" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#243C5E" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#183565" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="privacy-compact-veil" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#FFFFFF" stop-opacity="0.6118"/><stop offset="0.33333" stop-color="#C4F4FF" stop-opacity="0.2745"/><stop offset="0.66667" stop-color="#98E5FF" stop-opacity="0.0667"/><stop offset="1.00000" stop-color="#50A2FF" stop-opacity="0.0000"/></linearGradient>
+<linearGradient id="privacy-compact-light" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#DCFFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#6EFAFF" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#20DFFF" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#00A9ED" stop-opacity="1.0000"/></linearGradient>
+</defs>
+<g id="privacy-compact-layer1" inkscape:groupmode="layer" inkscape:label="Rim">
+<path d="M32 4L56 13V28Q56 47 32 59Q8 47 8 28V13Z" fill="url(#privacy-compact-graph)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><path d="M32 4L56 13V28Q56 47 32 59Q8 47 8 28V13Z" fill="none" opacity="1" stroke="url(#privacy-compact-edge)" stroke-width="3.45" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="privacy-compact-layer2" inkscape:groupmode="layer" inkscape:label="Armor">
+<path d="M32 10L50 17V28Q50 42 32 52Q14 42 14 28V17Z" fill="url(#privacy-compact-crystal)" opacity="1" stroke="url(#privacy-compact-bevel)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M32 10L14 17V28Q14 42 32 52Z" fill="url(#privacy-compact-veil)" opacity="0.45" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="privacy-compact-layer3" inkscape:groupmode="layer" inkscape:label="Check">
+<path d="M22 30L29 37L42 23" fill="none" opacity="1" stroke="url(#privacy-compact-light)" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+</svg>

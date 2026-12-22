@@ -1,0 +1,228 @@
+{
+  "sections": [
+    [
+      "home",
+      "Home",
+      "home"
+    ],
+    [
+      "system",
+      "System",
+      "desktop"
+    ],
+    [
+      "devices",
+      "Bluetooth & devices",
+      "bluetooth"
+    ],
+    [
+      "network",
+      "Network & internet",
+      "wifi"
+    ],
+    [
+      "personalization",
+      "Personalization",
+      "image"
+    ],
+    [
+      "apps",
+      "Apps",
+      "apps"
+    ],
+    [
+      "accounts",
+      "Accounts",
+      "person"
+    ],
+    [
+      "time",
+      "Time & language",
+      "calendar"
+    ],
+    [
+      "gaming",
+      "Gaming",
+      "game"
+    ],
+    [
+      "accessibility",
+      "Accessibility",
+      "access"
+    ],
+    [
+      "privacy",
+      "Privacy & security",
+      "shield"
+    ],
+    [
+      "updates",
+      "Software Update",
+      "refresh"
+    ],
+    [
+      "recovery",
+      "Recovery",
+      "restorePoint"
+    ],
+    [
+      "diagnostics",
+      "Diagnostics",
+      "pulse"
+    ],
+    [
+      "tools",
+      "PowerToys",
+      "toolbox"
+    ]
+  ],
+  "subpages": [
+    [
+      "display",
+      "Display",
+      "system"
+    ],
+    [
+      "sound",
+      "Sound",
+      "system"
+    ],
+    [
+      "notifications",
+      "Notifications",
+      "system"
+    ],
+    [
+      "power",
+      "Power & battery",
+      "system"
+    ],
+    [
+      "storage",
+      "Storage",
+      "system"
+    ],
+    [
+      "multitasking",
+      "Multitasking",
+      "system"
+    ],
+    [
+      "about",
+      "About",
+      "system"
+    ],
+    [
+      "background",
+      "Background",
+      "personalization"
+    ],
+    [
+      "search-start",
+      "Search & Start",
+      "personalization"
+    ],
+    [
+      "taskbar",
+      "Taskbar",
+      "personalization"
+    ],
+    [
+      "reliability",
+      "Reliability Monitor",
+      "diagnostics"
+    ],
+    [
+      "profiles",
+      "Desktop profiles",
+      "personalization"
+    ],
+    [
+      "displays",
+      "Display tools",
+      "display"
+    ],
+    [
+      "explorer",
+      "File tools",
+      "tools"
+    ],
+    [
+      "appearance",
+      "Colors and materials",
+      "personalization"
+    ],
+    [
+      "utilities",
+      "Desktop utilities",
+      "tools"
+    ],
+    [
+      "signin",
+      "Sign-in options",
+      "accounts"
+    ],
+    [
+      "performance",
+      "Performance and hardware",
+      "diagnostics"
+    ],
+    [
+      "game-optimization",
+      "Game optimization",
+      "gaming"
+    ],
+    [
+      "update-management",
+      "Update management",
+      "updates"
+    ],
+    [
+      "permissions",
+      "Permissions and security",
+      "privacy"
+    ],
+    [
+      "hardware",
+      "Hardware Health",
+      "diagnostics"
+    ]
+  ],
+  "terms": {
+    "background": "wallpaper spotlight bing picture rotation history",
+    "sound": "audio speaker volume microphone mute enhancements equalizer eq presets bass vocal movies gaming night",
+    "power": "battery screen timeout sleep saver efficiency performance balanced power mode cool cpu profile turbo boost",
+    "accessibility": "sticky slow bounce mouse keys animations motion",
+    "personalization": "theme colors taskbar start wobble effects desktop animation",
+    "privacy": "firewall screen lock",
+    "updates": "software drivers repositories update recovery history schedule",
+    "network": "wifi wi-fi vpn ethernet airplane radio firewall",
+    "apps": "installed default startup applications",
+    "display": "monitor resolution scale",
+    "multitasking": "desktop switching animation speed virtual desktops snap layouts drag to top edge suggest windows fill zones",
+    "accounts": "user profile login password sign in",
+    "time": "date clock language timezone keyboard",
+    "storage": "disk drive capacity space",
+    "about": "processor ram memory device specifications version service tag warranty expiration support express code",
+    "notifications": "do not disturb dnd banners alerts",
+    "search-start": "recommended recent documents privacy excluded folders search locations app shortcuts",
+    "devices": "bluetooth paired connect disconnect headphones keyboard battery printers mouse camera webcam",
+    "home": "control center overview dashboard favorite recent",
+    "recovery": "recovery center backups restore point snapshot rollback repair extensions automatic restore",
+    "diagnostics": "system health event viewer log troubleshooting hardware",
+    "reliability": "errors app crash reports failures history journal troubleshooting diagnostics",
+    "displays": "monitors dock taskbar brightness missing window recovery multiple screens",
+    "profiles": "work gaming media presentation privacy battery automation rules triggers",
+    "explorer": "files explorer dual pane rename duplicates tags folders",
+    "tools": "utilities powertoys shortcuts file tools",
+    "utilities": "powertoys clipboard history color picker ruler measure capture pointer record ocr snipping shortcuts",
+    "appearance": "personalization theme colors midnight acrylic glass accent wallpaper transparency sounds schedule transitions radius",
+    "performance": "cpu gpu disk storage memory ram live usage system health sensors hardware temperatures fans boot startup time services",
+    "game-optimization": "games gpu nvidia graphics drivers gaming performance profile power mode",
+    "signin": "sign in password howdy face recognition authentication yubikey security key login unlock",
+    "permissions": "privacy security camera microphone access app permissions firewall disk encryption authentication activity",
+    "update-management": "software update schedule sources apt firmware flatpak snap gnome extensions automatic backup policy installation history",
+    "hardware": "cpu temperature core 0 hardware monitoring logging thermal throttling faults smart sensors fans warranty report",
+    "taskbar": "icon size bigger smaller tray hidden icons arrow panel height"
+  }
+}

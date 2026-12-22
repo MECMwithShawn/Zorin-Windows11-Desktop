@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="64" height="64" viewBox="0 0 64 64">
+<title>CPU</title>
+<defs>
+<linearGradient id="cpu-compact-edge" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#B9FFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#54EAF9" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#0DCCEE" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#047CCE" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="cpu-compact-graph" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#364C64" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#203650" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#101F38" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#0A1428" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="cpu-compact-crystal" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#217EAB" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#103A62" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#092142" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#04132C" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="cpu-compact-light" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#DCFFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#6EFAFF" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#20DFFF" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#00A9ED" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="cpu-compact-teal" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#6BFFEF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#18DEC9" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#00AFAA" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#017983" stop-opacity="1.0000"/></linearGradient>
+</defs>
+<g id="cpu-compact-layer1" inkscape:groupmode="layer" inkscape:label="Pins">
+<rect x="18.35" y="4" width="3.3" height="11" rx="1" fill="url(#cpu-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><rect x="4" y="18.35" width="11" height="3.3" rx="1" fill="url(#cpu-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><rect x="18.35" y="49" width="3.3" height="11" rx="1" fill="url(#cpu-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><rect x="49" y="18.35" width="11" height="3.3" rx="1" fill="url(#cpu-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><rect x="42.35" y="4" width="3.3" height="11" rx="1" fill="url(#cpu-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><rect x="4" y="42.35" width="11" height="3.3" rx="1" fill="url(#cpu-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><rect x="42.35" y="49" width="3.3" height="11" rx="1" fill="url(#cpu-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><rect x="49" y="42.35" width="11" height="3.3" rx="1" fill="url(#cpu-compact-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="cpu-compact-layer2" inkscape:groupmode="layer" inkscape:label="Graphite frame">
+<path d="M17 10H47L54 17V47L47 54H17L10 47V17Z" fill="url(#cpu-compact-graph)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/><path d="M17 10H47L54 17V47L47 54H17L10 47V17Z" fill="none" opacity="1" stroke="url(#cpu-compact-edge)" stroke-width="3.45" stroke-linejoin="round" stroke-linecap="round"/>
+
+</g>
+<g id="cpu-compact-layer3" inkscape:groupmode="layer" inkscape:label="Die">
+<rect x="21" y="21" width="22" height="22" rx="3" fill="url(#cpu-compact-crystal)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="21" y="21" width="22" height="22" rx="3" fill="none" opacity="1" stroke="url(#cpu-compact-light)" stroke-width="3.9" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="26" y="26" width="12" height="12" rx="1.5" fill="url(#cpu-compact-teal)" opacity="0.35" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="16" cy="15" r="1.35" fill="url(#cpu-compact-light)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+</svg>

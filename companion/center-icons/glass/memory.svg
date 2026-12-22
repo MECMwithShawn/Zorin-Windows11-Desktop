@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="64" height="64" viewBox="0 0 64 64">
+<title>Memory</title>
+<defs>
+<linearGradient id="memory-standard-edge" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#B9FFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#54EAF9" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#0DCCEE" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#047CCE" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="memory-standard-marine" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#265FBB" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#163D97" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#092563" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#08133B" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="memory-standard-crystal" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#217EAB" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#103A62" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#092142" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#04132C" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="memory-standard-rim" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#FFFFFF" stop-opacity="0.9098"/><stop offset="0.25000" stop-color="#FFFFFF" stop-opacity="0.5490"/><stop offset="0.50000" stop-color="#ECF9FF" stop-opacity="0.2000"/><stop offset="0.75000" stop-color="#132455" stop-opacity="0.0784"/><stop offset="1.00000" stop-color="#091633" stop-opacity="0.4000"/></linearGradient>
+<linearGradient id="memory-standard-dial" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#102C4B" stop-opacity="1.0000"/><stop offset="0.50000" stop-color="#071B35" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#103855" stop-opacity="1.0000"/></linearGradient>
+<linearGradient id="memory-standard-light" x1="0.06699" y1="0.25000" x2="0.93301" y2="0.75000"><stop offset="0.00000" stop-color="#DCFFFF" stop-opacity="1.0000"/><stop offset="0.33333" stop-color="#6EFAFF" stop-opacity="1.0000"/><stop offset="0.66667" stop-color="#20DFFF" stop-opacity="1.0000"/><stop offset="1.00000" stop-color="#00A9ED" stop-opacity="1.0000"/></linearGradient>
+</defs>
+<g id="memory-standard-layer1" inkscape:groupmode="layer" inkscape:label="Contacts">
+<rect x="9" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="19" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="24" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="34" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="39" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="44" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="49" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="54" y="43" width="3" height="8" rx="1" fill="url(#memory-standard-edge)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="memory-standard-layer2" inkscape:groupmode="layer" inkscape:label="Board">
+<g transform="translate(0 1.7)" opacity="1"><rect x="3" y="14" width="58" height="30" rx="4" fill="url(#memory-standard-marine)" opacity="1" stroke="none" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"/></g><rect x="3" y="14" width="58" height="30" rx="4" fill="url(#memory-standard-crystal)" opacity="1" stroke="url(#memory-standard-rim)" stroke-width="0.72" stroke-linejoin="round" stroke-linecap="round"/><rect x="3" y="14" width="58" height="30" rx="4" fill="none" opacity="1" stroke="url(#memory-standard-edge)" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="8" y="20" width="9" height="17" rx="1.5" fill="url(#memory-standard-dial)" opacity="1" stroke="url(#memory-standard-light)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="21" y="20" width="9" height="17" rx="1.5" fill="url(#memory-standard-dial)" opacity="1" stroke="url(#memory-standard-light)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="34" y="20" width="9" height="17" rx="1.5" fill="url(#memory-standard-dial)" opacity="1" stroke="url(#memory-standard-light)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="47" y="20" width="9" height="17" rx="1.5" fill="url(#memory-standard-dial)" opacity="1" stroke="url(#memory-standard-light)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+</svg>

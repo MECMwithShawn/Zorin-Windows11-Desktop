@@ -1,0 +1,128 @@
+.z11-multitask { background: #242424; color: #f3f3f3; border: 1px solid #515151; border-radius: 12px; font-family: 'Segoe UI', Selawik, sans-serif; font-size: 14px; }
+.z11-multitask label { color: #f3f3f3; }
+.z11-multitask .z11-heading { font-size: 19px; font-weight: 600; }
+.z11-multitask .z11-muted { color: #bcbcbc; font-size: 13px; }
+.z11-multitask .z11-small { color: #bcbcbc; font-size: 11px; }
+.z11-multitask button { background: #323232; background-image: none; color: #f3f3f3; border: 1px solid #4b4b4b; border-radius: 5px; padding: 7px 12px; box-shadow: none; text-shadow: none; }
+.z11-multitask button:hover { background: #414141; }
+.z11-multitask button:focus { border-color: #60cdff; outline: 1px solid #60cdff; outline-offset: -1px; }
+.z11-multitask button:disabled { opacity: .45; }
+.z11-multitask button.z11-zone { min-width: 0; min-height: 0; padding: 0; background: #414141; border-color: #747474; border-radius: 3px; }
+.z11-multitask button.z11-zone:hover, .z11-multitask button.z11-zone:focus { background: #60cdff; border-color: #9ce0ff; }
+.z11-multitask button.z11-window-card { padding: 12px; border-radius: 9px; background: #303030; border-color: #454545; }
+.z11-multitask button.z11-window-card:hover { background: #393939; border-color: #919191; }
+.z11-multitask button.z11-window-card:focus { border: 2px solid #60cdff; padding: 11px; }
+.z11-multitask flowboxchild { padding: 0; }
+.z11-multitask entry { background: #1c1c1c; color: #f3f3f3; border: 1px solid #5b5b5b; border-bottom: 2px solid #60cdff; border-radius: 6px; padding: 10px 12px; min-height: 20px; }
+.z11-multitask .z11-primary { background: #60cdff; color: #13212b; border-color: #60cdff; }
+.z11-multitask .z11-primary label { color: #13212b; }
+.z11-taskview { background: #202123; }
+.z11-taskview button.z11-desktop-card { padding: 5px; border: 2px solid #56585c; border-radius: 8px; background: #292b30; }
+.z11-taskview button.z11-desktop-card:hover, .z11-taskview button.z11-desktop-previewed { border-color: #bdc5ce; }
+.z11-taskview button.z11-desktop-card.z11-desktop-current { border-color: #60cdff; box-shadow: 0 3px #60cdff; }
+.z11-taskview entry.z11-desktop-name { background: transparent; background-image: none; border: 1px solid transparent; box-shadow: none; padding: 4px 6px; min-height: 20px; font-size: 13px; }
+.z11-taskview entry.z11-desktop-name:hover { background: rgba(255,255,255,0.047); }
+.z11-taskview entry.z11-desktop-name:focus { background: #191a1d; border-color: #60cdff; }
+.z11-taskview button.z11-desktop-close { background: transparent; border: 0; min-width: 22px; min-height: 22px; padding: 0; font-size: 21px; }
+.z11-taskview button.z11-desktop-close:hover { background: #c42b1c; }
+.z11-taskview button.z11-new-desktop { border-radius: 8px; background: rgba(255,255,255,0.031); border-color: rgba(255,255,255,0.145); margin-top: 32px; margin-bottom: 24px; }
+.z11-taskview button.z11-new-desktop:hover { background: rgba(255,255,255,0.071); border-color: #92969e; }
+.z11-taskview .z11-desktop-plus { font-size: 32px; font-weight: 300; }
+.z11-taskview separator { background: rgba(255,255,255,0.094); min-height: 1px; }
+.z11-taskview button:drop(active) { border-color: #60cdff; background: #254356; }
+.z11-desktop-menu { background: #292a2d; color: #f3f3f3; border: 1px solid #56585c; border-radius: 8px; padding: 6px; font: 14px 'Segoe UI', Selawik, sans-serif; }
+.z11-desktop-menu menuitem { padding: 8px 18px; border-radius: 4px; }
+.z11-desktop-menu menuitem:hover { background: #414348; }
+
+.z11-multitask.z11-high-contrast {
+    background: #000;
+    border-color: #fff;
+}
+.z11-multitask.z11-high-contrast label { color: #fff; }
+.z11-multitask.z11-high-contrast button,
+.z11-multitask.z11-high-contrast entry,
+.z11-multitask.z11-high-contrast .z11-saved-card {
+    background: #171717;
+    border-color: #bcbcbc;
+    color: #fff;
+}
+.z11-multitask.z11-high-contrast button:hover { background: #303030; }
+.z11-multitask.z11-high-contrast button:focus,
+.z11-multitask.z11-high-contrast entry:focus {
+    border-color: #ffdf75;
+    outline: 2px solid #ffdf75;
+    outline-offset: -2px;
+}
+.z11-multitask.z11-high-contrast button:disabled { opacity: .7; }
+
+.z11-switcher { background: #202123; }
+.z11-switcher button.z11-window-card { border: 2px solid #454545; padding: 11px; }
+.z11-switcher button.z11-window-card:focus, .z11-switcher button.z11-switch-selected { border-color: #60cdff; background: #34383c; outline: none; }
+
+.z11-saved-card { background: #303030; border: 1px solid #454545; border-radius: 9px; }
+
+/* Saved layouts share the restrained desktop-menu glass palette. */
+.z11-multitask.z11-saved-layouts {
+    background-color: rgba(32,36,43,.97);
+    background-image: linear-gradient(145deg, rgba(132,160,184,.10), rgba(12,16,23,.06));
+    border-color: rgba(217,234,249,.20);
+    box-shadow: inset 0 1px rgba(255,255,255,.07);
+}
+.z11-saved-layouts .z11-saved-card {
+    background: rgba(153,184,209,.045);
+    border-color: rgba(217,234,249,.13);
+    border-radius: 10px;
+}
+.z11-saved-layouts entry { background: rgba(16,20,27,.65); border-color: #56616e; }
+.z11-saved-layouts entry:focus { border-color: #60cdff; }
+.z11-saved-layouts checkbutton { color: #d6e4f0; padding: 5px 0; }
+.z11-saved-layouts checkbutton:focus { outline: 1px solid #60cdff; outline-offset: 2px; }
+
+/* Match the Settings canvas. Keep the original hit boxes and keyboard cues. */
+.z11-multitask.z11-midnight:not(.z11-high-contrast) {
+    background-color: #192a3b;
+    background-image: linear-gradient(125deg, #233c53, #203448 48%, #192a3b);
+    background-size: cover;
+    background-position: center;
+    border-color: rgba(201,230,255,.27);
+    box-shadow: inset 0 1px rgba(255,255,255,.07);
+    color: #f4f7fb;
+}
+.z11-multitask.z11-midnight.z11-solid:not(.z11-high-contrast) { background: #203448; }
+.z11-multitask.z11-midnight:not(.z11-high-contrast) .z11-muted,
+.z11-multitask.z11-midnight:not(.z11-high-contrast) .z11-small { color: #c1cdd9; }
+.z11-multitask.z11-midnight:not(.z11-high-contrast) .z11-saved-card,
+.z11-multitask.z11-midnight button:not(.z11-primary):not(.z11-desktop-close) {
+    background: rgba(255,255,255,.065);
+    border-color: rgba(255,255,255,.14);
+    box-shadow: inset 0 1px rgba(255,255,255,.045);
+}
+.z11-multitask.z11-midnight:not(.z11-high-contrast) button.z11-zone {
+    background-color: #3d5062;
+    background-image: linear-gradient(135deg, rgba(225,244,255,.09), rgba(225,244,255,0));
+    border-color: #8199ad;
+}
+.z11-multitask.z11-midnight button:not(.z11-primary):not(.z11-desktop-close):hover,
+.z11-multitask.z11-midnight:not(.z11-high-contrast) button.z11-desktop-previewed {
+    background: rgba(255,255,255,.12);
+    border-color: rgba(201,230,255,.56);
+}
+.z11-multitask.z11-midnight:not(.z11-high-contrast) button.z11-window-card:focus,
+.z11-multitask.z11-midnight:not(.z11-high-contrast) button.z11-desktop-card.z11-desktop-current,
+.z11-multitask.z11-midnight:not(.z11-high-contrast) button.z11-window-card.z11-switch-selected,
+.z11-multitask.z11-midnight:not(.z11-high-contrast) button:drop(active) {
+    background: rgba(96,205,255,.15);
+    border-color: #60cdff;
+}
+.z11-multitask.z11-midnight:not(.z11-high-contrast) button.z11-zone:hover,
+.z11-multitask.z11-midnight:not(.z11-high-contrast) button.z11-zone:focus {
+    background: #60cdff;
+    border-color: #bcecff;
+}
+.z11-multitask.z11-midnight:not(.z11-high-contrast) entry:not(.z11-desktop-name) {
+    background: #1b1c1e;
+    border-color: rgba(255,255,255,.22);
+}
+.z11-multitask.z11-midnight:not(.z11-high-contrast) entry:focus { border-bottom-color: #60cdff; }
+.z11-desktop-menu.z11-midnight { background: linear-gradient(125deg, #233c53, #192a3b); border-color: #53697e; }
+.z11-desktop-menu.z11-midnight menuitem:hover { background: rgba(255,255,255,.10); }
