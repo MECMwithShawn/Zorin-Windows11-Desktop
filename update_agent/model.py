@@ -47,7 +47,7 @@ def notification(report, preferences, now=None):
     if report.get('graphics'): return key, 'Restart soon: graphics driver updated', 'Until you restart, apps may fail to open or draw correctly. Save your work and restart.'
     if report['reboot']: return key, 'Restart required', 'System updates need a restart. Restart when you are ready.'
     count = len(report['packages'])
-    if count: return key, 'Zorin updates available', f'{count} package updates are ready for review in Axentra Update.'
+    if count: return key, 'Updates available', f'{count} package updates are ready for review in Axentra Update.'
     return None
 
 
@@ -62,7 +62,7 @@ def policy_summary(config, system_auto=False, now=None):
     now = time.time() if now is None else now
     mode = config.get('mode', 'system')
     if mode == 'system':
-        return 'Zorin manages updates · automatic installs ' + ('enabled' if system_auto else 'disabled')
+        return 'The system manages updates · automatic installs ' + ('enabled' if system_auto else 'disabled')
     if mode == 'manual':
         return 'Manual updates · Axentra scheduled installs are off'
     schedule = 'Daily' if mode == 'daily' else 'Weekly on ' + config.get('day', 'Sun')

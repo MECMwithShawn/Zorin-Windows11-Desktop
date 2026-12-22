@@ -123,10 +123,10 @@ def set_property(channel,key,value):
             accepted=Gio.Settings.new('org.gnome.desktop.session').set_uint('idle-delay',int(value)*60)
         else:
             if (channel,key)==('xfce4-notifyd','/notification-log'):
-                raise ValueError('GNOME keeps session notification history; use notification preferences for privacy controls.')
+                raise ValueError('Notification history lasts until you sign out; use notification preferences for privacy controls.')
             schema,name,invert=GNOME_SETTINGS[(channel,key)]
             accepted=Gio.Settings.new(schema).set_boolean(name,not bool(value) if invert else bool(value))
-        if not accepted:raise RuntimeError('The GNOME setting is locked.')
+        if not accepted:raise RuntimeError('This setting is locked.')
         Gio.Settings.sync();return
     bus=dbus.SessionBus(private=True)
     try:
@@ -230,7 +230,7 @@ def apply(name,value):
         snap = top_edge_snap_settings()
         key = SNAP_SETTINGS[name]
         if snap is None or not snap.props.settings_schema.has_key(key):
-            raise ValueError('This control requires compatible Zorin Advanced Window Tiling.')
+            raise ValueError('This control requires compatible Advanced Window Tiling.')
         if key == SNAP_SUGGESTIONS and value and not snap_suggestions_ready():
             raise RuntimeError('Window suggestions require the updated desktop extension.')
         if not snap.set_boolean(key, value):

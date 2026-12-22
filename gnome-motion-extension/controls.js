@@ -163,11 +163,11 @@ export function buildMotionControls(win) {
             if (closed || serial !== request) return;
             const state = info.state?.unpack();
             activation = shell.get_boolean('disable-user-extensions')
-                ? 'Saved · Enable extensions in GNOME Extensions to activate taskbar motion.'
+                ? 'Saved · Enable extensions in Extensions to activate taskbar motion.'
                 : state === 1 ? (enable ? 'Applied to your taskbar' : 'Taskbar motion is ready') + ' · Battery and fullscreen pauses still apply.'
                 : !info.uuid ? 'Saved · First activation needs your next sign-in. The preview works now.'
                 : state === 2 ? 'Saved · Taskbar motion is disabled. Apply to activate it.'
-                : 'Saved · Taskbar motion could not start. Check GNOME Extensions for details.';
+                : 'Saved · Taskbar motion could not start. Check Extensions for details.';
         } catch (_) {
             if (!closed && serial === request)
                 activation = 'Saved · Unable to reach GNOME Shell. Apply again when the desktop is ready.';

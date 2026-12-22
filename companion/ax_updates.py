@@ -78,7 +78,7 @@ def build(ui):
             ui.notify('Wait for the current checks to finish before checking all sources.')
             return
         if ui.confirm('Check available sources?', 'This reads local APT and firmware metadata and contacts Flatpak '
-                      'remotes, the Snap Store and GitHub where supported. Review GNOME extension updates separately.'):
+                      'remotes, the Snap Store and GitHub where supported. Review desktop extension updates separately.'):
             for key in probes:
                 check(key)
 
@@ -91,13 +91,13 @@ def build(ui):
     action(row, 'Review packages', lambda: route('apt'))
     action(row, 'Update policy', lambda: route('policy'))
 
-    row = section('shell', 'GNOME upgrade preview',
+    row = section('shell', 'Desktop upgrade preview',
                   'Checks the installed and candidate Shell versions from APT. Enter a different target '
                   'major version to preview a release upgrade. This advisory does not block package changes.')
     target = Gtk.SpinButton.new_with_range(40, 99, 1)
-    target.get_accessible().set_name('Target GNOME major version')
+    target.get_accessible().set_name('Target desktop major version')
     target.set_sensitive(False)
-    row.pack_start(ui.label('Target GNOME'), False, False, 0)
+    row.pack_start(ui.label('Target version'), False, False, 0)
     row.pack_start(target, False, False, 0)
     action(row, 'Inspect extensions', lambda: ui.open('recovery'))
 
@@ -114,9 +114,9 @@ def build(ui):
         note, risk = model.compatibility(candidate or installed, inventory)
         warning = []
         if not installed or not candidate:
-            warning.append('Could not determine both GNOME versions. Review the proposed package list.')
+            warning.append('Could not determine both desktop versions. Review the proposed package list.')
         elif candidate != installed:
-            warning.append(f'APT proposes a GNOME major version change from {installed} to {candidate}.')
+            warning.append(f'APT proposes a desktop major version change from {installed} to {candidate}.')
         if risk:
             warning.append(note)
         state['warning'] = '\n'.join(warning)[:700]
@@ -147,9 +147,9 @@ def build(ui):
         action(row, 'Axentra firmware', lambda: route('policy'))
     action(row, 'Open Software', lambda: route('software'))
 
-    row = section('extensions', 'GNOME extensions',
+    row = section('extensions', 'Desktop extensions',
                   'Staged changes take effect on a subsequent login. Without a native manager the button '
-                  'opens the GNOME website and may require the browser connector.')
+                  'opens the extensions website and may require the browser connector.')
     action(row, 'Manage extensions', lambda: route('extensions'))
 
     revision = model.reference()

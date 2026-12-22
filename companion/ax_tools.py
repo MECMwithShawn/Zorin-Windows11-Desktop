@@ -55,7 +55,7 @@ def pointer(app):
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=20)
     win.add(box)
     box.pack_start(Gtk.Label(label=f'Press and release {key} to highlight the pointer when enabled.'), False, False, 0)
-    check = Gtk.CheckButton(label='Enable the GNOME pointer locator')
+    check = Gtk.CheckButton(label='Enable the pointer locator')
     locator.bind('locate-pointer', check, 'active', Gio.SettingsBindFlags.DEFAULT)
     box.pack_start(check, False, False, 0)
     return win

@@ -66,7 +66,7 @@ def media_summary():
         key = 'disable-' + device.lower()
         policy = 'policy unavailable'
         if spec and spec.has_key(key):
-            policy = 'blocked in GNOME' if settings.get_boolean(key) else 'allowed in GNOME'
+            policy = 'blocked' if settings.get_boolean(key) else 'allowed'
         if clients is None:
             detail = 'PipeWire status unavailable'
         else:

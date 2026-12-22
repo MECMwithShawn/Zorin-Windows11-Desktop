@@ -127,7 +127,7 @@ class UpdateAgentTests(unittest.TestCase):
         self.assertNotIn('disabled',text)
         self.assertIn('Paused until',model.policy_summary(dict(config,paused_until=200),False,100))
         self.assertIn('Manual updates',model.policy_summary(dict(config,mode='manual')))
-        self.assertIn('Zorin manages',model.policy_summary(dict(config,mode='system')))
+        self.assertIn('The system manages',model.policy_summary(dict(config,mode='system')))
 
     def test_installer_only_owns_new_files_and_signout_scopes_tray(self):
         with tempfile.TemporaryDirectory() as folder:

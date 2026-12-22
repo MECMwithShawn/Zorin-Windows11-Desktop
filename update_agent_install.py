@@ -26,7 +26,7 @@ def files(home=None):
     result[home/'.local/share/applications/zorin11-update-agent.desktop']=(f'''[Desktop Entry]
 Type=Application
 Name=Axentra Update
-Comment=Zorin system updates, notifications and schedules
+Comment=System updates, notifications and schedules
 Exec=/usr/bin/env GDK_BACKEND=x11 /usr/bin/python3 "{dest}/agent.py"
 Icon={dest}/update.svg
 Terminal=false

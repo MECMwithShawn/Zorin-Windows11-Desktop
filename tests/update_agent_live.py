@@ -22,7 +22,7 @@ def session(folder):
     agent.scheduler.HELPER=folder/'helper';agent.scheduler.HELPER.write_bytes((ROOT/'update_agent/system.py').read_bytes())
     agent.scheduler.CONFIG.write_text(json.dumps(agent.scheduler.DEFAULT))
     app=agent.App();app.register(None);app.poll=lambda:False;app.open()
-    assert app.os_logo.get_accessible().get_name()=='Zorin OS logo'
+    assert app.os_logo.get_accessible().get_name()=='Update logo'
     def until(check):
         deadline=time.monotonic()+5
         while time.monotonic()<deadline:

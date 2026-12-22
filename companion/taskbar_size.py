@@ -36,7 +36,7 @@ def save(size, taskbar=None):
         raise ValueError('Choose one of the listed taskbar icon sizes.')
     taskbar = taskbar or settings()
     if taskbar is None:
-        raise ValueError('Zorin Taskbar is not available.')
+        raise ValueError('The taskbar is not available.')
     data = {name: size + MARGIN for name in bars(taskbar)}
     # Monitors connected later start from the shared value.
     taskbar.set_int('panel-size', size + MARGIN)

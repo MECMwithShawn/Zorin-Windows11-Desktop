@@ -12,13 +12,13 @@ def catalog():
         for path in sorted(root.rglob('*')):
             if not path.is_file() or path.suffix.lower() not in ('.jpg','.jpeg','.png','.svg','.webp'):continue
             result.append(dict(id='zorin-'+hashlib.sha256(str(path).encode()).hexdigest()[:20],
-                               title=path.stem.replace('-',' '),path=str(path),source='Zorin'))
+                               title=path.stem.replace('-',' '),path=str(path),source='Included'))
     return result
 
 
 def resolve(ident):
     entry=next((e for e in catalog() if e['id']==ident),None)
-    if not entry:raise ValueError('This Zorin wallpaper is no longer installed.')
+    if not entry:raise ValueError('This wallpaper is no longer installed.')
     return Path(entry['path'])
 
 
@@ -41,7 +41,7 @@ def apply_path(path):
         record['previous']=record.get('after');record['after']=new
     wallpaper.save(state)
     for key,new in changes.items():
-        if not settings.set_string(key,new):raise RuntimeError('GNOME rejected the wallpaper setting: '+key)
+        if not settings.set_string(key,new):raise RuntimeError('The desktop rejected the wallpaper setting: '+key)
     Gio.Settings.sync()
 
 

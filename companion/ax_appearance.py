@@ -284,7 +284,7 @@ def build(ui):
     automatic.connect('toggled', follow)
     set_color(state['accent'])
     schedule_card = ui.card(page, 'Light and dark schedule',
-        'Switch the system color preference and matching Zorin GTK themes. '
+        'Switch the system color preference and matching app themes. '
         'Follow Night Light for sunset and sunrise when its automatic schedule is active. '
         'Scheduling and native overlays require the desktop extension.')
     schedule = options(schedule_card, 'Switch themes', {'off':'Off', 'clock':'Custom times',
@@ -305,7 +305,7 @@ def build(ui):
         mode = schedule.get_active_id()
         auto = settings('com.zorin.desktop.auto-theme')
         if mode != 'off' and auto and auto.get_boolean('enabled'):
-            raise ValueError('Turn off the schedule in Zorin Appearance first to avoid competing changes.')
+            raise ValueError('Turn off the schedule in Colors and themes first to avoid competing changes.')
         if mode == 'night-light':
             source = settings('org.gnome.settings-daemon.plugins.color')
             if not source or not source.get_boolean('night-light-enabled'):

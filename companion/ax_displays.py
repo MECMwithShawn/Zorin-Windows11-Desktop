@@ -32,7 +32,7 @@ def diagram(screens, width, height):
 def panel_map(raw):
     data = json.loads(raw)
     if not isinstance(data, dict):
-        raise ValueError('Unrecognized taskbar preferences. Use Zorin Taskbar settings.')
+        raise ValueError('Unrecognized taskbar preferences. Use More taskbar options.')
     return data
 
 
@@ -113,7 +113,7 @@ def picture(outputs, selector):
 def start_controls(ui, parent, outputs):
     settings = gnome_bridge.maximize_hover_settings()
     if not settings:
-        add(parent, ui.label('Install the GNOME desktop extension to choose where Start opens.'))
+        add(parent, ui.label('Install the desktop extension to choose where Start opens.'))
         return
     schema = settings.props.settings_schema
     if not schema.has_key('start-at-pointer'):
@@ -152,7 +152,7 @@ def start_controls(ui, parent, outputs):
 def taskbar(ui, parent, screens, selector, serial):
     source = Gio.SettingsSchemaSource.get_default()
     if not source.lookup(TASKBAR, True):
-        add(parent, ui.label('Zorin Taskbar is unavailable.'))
+        add(parent, ui.label('The taskbar is unavailable.'))
         return
     settings = Gio.Settings.new(TASKBAR)
     shared = Gio.Settings.new(TASKBAR)
@@ -319,7 +319,7 @@ def build(ui):
             return None
     def show(config):
         if not config:
-            info.set_text('Display details require an active GNOME session.')
+            info.set_text('Display details require an active desktop session.')
         else:
             received(config)
     ui.run(read, show)

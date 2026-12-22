@@ -56,7 +56,7 @@ def settings(schema, path=None):
     source = Gio.SettingsSchemaSource.get_default()
     found = source.lookup(schema, True) if source else None
     if not found:
-        raise ValueError('GNOME custom keyboard shortcuts are unavailable.')
+        raise ValueError('Custom keyboard shortcuts are unavailable.')
     return Gio.Settings.new_full(found, None, path)
 
 
@@ -98,7 +98,7 @@ def current(action):
     before = {k: custom.get_string(k) for k in ('name', 'command', 'binding')}
     if path in known_paths(media):
         if any(before[k] != v for k, v in spec(action).items()):
-            raise ValueError('A different shortcut uses this path. Open GNOME Keyboard settings.')
+            raise ValueError('A different shortcut uses this path. Open Keyboard settings.')
         return before['binding']
     if any(before.values()):
         raise ValueError('An unlisted shortcut uses this path. Its values have been preserved.')
@@ -150,7 +150,7 @@ def assign(action, value, expected):
 
 def editor(ui, parent):
     card = ui.card(parent, 'Global shortcuts',
-                   'Choose a tool and enter a combination such as Win+Alt+P. Existing GNOME and '
+                   'Choose a tool and enter a combination such as Win+Alt+P. Existing system and '
                    'desktop shortcuts stay in place. Other apps may reserve additional keys.')
     actions = Gtk.ComboBoxText()
     for key, title in TOOLS.items():

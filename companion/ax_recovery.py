@@ -120,7 +120,7 @@ def build(ui):
     pack(actions, ui.button('Refresh', refresh))
 
     card = ui.card(page, 'Safe desktop mode',
-                   'Pause GNOME user extensions for troubleshooting. Your enabled list is preserved. '
+                   'Pause desktop extensions for troubleshooting. Your enabled list is preserved. '
                    'Reopen Recovery to resume.')
     health = pack(card, ui.label('Check for extension errors and compatibility problems.'))
     row = pack(card, ui.row())
@@ -130,7 +130,7 @@ def build(ui):
         paused = [shell.get_boolean('disable-user-extensions')]
 
         def toggle():
-            if ui.confirm(button.get_label()+'?', 'This affects the entire GNOME session, including the taskbar.'):
+            if ui.confirm(button.get_label()+'?', 'This affects the entire desktop session, including the taskbar.'):
                 paused[0] = model.toggle_pause(paused[0])
                 update_label()
 

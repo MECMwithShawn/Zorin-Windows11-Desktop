@@ -72,7 +72,7 @@ class UpdateTests(unittest.TestCase):
         text, risk = updates.compatibility(candidate, inventory)
         self.assertTrue(risk)
         self.assertIn('extra@test', text)
-        self.assertIn('GNOME 46', text)
+        self.assertIn('desktop version 46', text)
         self.assertTrue(updates.compatibility(47, {'ok@test': {'47'}})[1])
         self.assertTrue(updates.compatibility(46, {})[1])
 

@@ -1999,6 +1999,6 @@ if __name__ == '__main__':
             try:call('snapshot');break
             except Exception:
                 if time.monotonic()>=deadline:
-                    raise SystemExit('The Windows 11 GNOME extension is not loaded. Sign out and sign back in, and enable Windows 11 Desktop Companion in Extensions.')
+                    raise SystemExit('The Windows 11 desktop extension is not loaded. Sign out and sign back in, and enable Windows 11 Desktop Companion in Extensions.')
                 time.sleep(.2)
     raise SystemExit(Hub().run(sys.argv))

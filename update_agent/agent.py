@@ -159,7 +159,7 @@ class App(Gtk.Application):
             history = read_json(scheduler.STATE/'history.json', [])
             if history and history[-1]['state'] == 'failed' and self.prefs.get('failure') != history[-1]['time']:
                 if self.prefs.get('notifications', True) and self.prefs.get('snooze_until', 0) <= time.time():
-                    n = Gio.Notification.new('Scheduled Zorin update needs attention'); n.set_body(history[-1]['message']); n.set_default_action('app.open'); self.send_notification('update-failure', n)
+                    n = Gio.Notification.new('Scheduled update needs attention'); n.set_body(history[-1]['message']); n.set_default_action('app.open'); self.send_notification('update-failure', n)
                     self.prefs['failure'] = history[-1]['time']; self.save_prefs()
             return False
         self.background(lambda: json.loads(subprocess.check_output(['/usr/bin/python3', str(ROOT/'agent.py'), '--scan'], text=True, timeout=90)), finished)
@@ -171,7 +171,7 @@ class App(Gtk.Application):
     def refresh(self):
         self.open()
         if self.busy: self.message('An update check is already in progress.'); return
-        self.busy = True; self.message('Refreshing package lists with Zorin’s package service…')
+        self.busy = True; self.message('Refreshing package lists with the system package service…')
         try:
             from aptkit.simpleclient import SimpleAPTClient
             self.client = SimpleAPTClient(self.window)
@@ -214,12 +214,12 @@ class App(Gtk.Application):
         scroll = Gtk.ScrolledWindow(); win.add(scroll)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=24); scroll.add(box)
         header=Gtk.Box(spacing=16)
-        logo=Path('/usr/share/pixmaps/zorin-logo.svg')
-        self.os_logo=Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(logo),58,58,True)) if logo.is_file() else Gtk.Image.new_from_icon_name('distributor-logo',Gtk.IconSize.DIALOG)
-        self.os_logo.get_accessible().set_name('Zorin OS logo')
+        logo=Path(__file__).with_name('update.svg')
+        self.os_logo=Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(logo),58,58,True)) if logo.is_file() else Gtk.Image.new_from_icon_name('software-update-available',Gtk.IconSize.DIALOG)
+        self.os_logo.get_accessible().set_name('Update logo')
         header.pack_start(self.os_logo,False,False,0)
         branding=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
-        branding.pack_start(self.label('Zorin OS Update', 'update-title'),False,False,0)
+        branding.pack_start(self.label('System updates', 'update-title'),False,False,0)
         branding.pack_start(self.label('AXENTRA  ·  Keep your desktop current, on your schedule', 'update-muted'),False,False,0)
         header.pack_start(branding,True,True,0);box.pack_start(header,False,False,0)
         self.headline = self.label('Reading update inventory…')
@@ -234,7 +234,7 @@ class App(Gtk.Application):
         settings = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10); settings.get_style_context().add_class('update-card'); box.pack_start(settings, False, False, 0)
         settings.pack_start(self.label('Update preferences'), False, False, 0)
         self.mode = Gtk.ComboBoxText()
-        for key, label in [('system','System managed — keep Zorin’s current policy'),('manual','Manual — notify, do not install automatically'),('daily','Automatic — every day'),('weekly','Scheduled — once a week')]: self.mode.append(key,label)
+        for key, label in [('system','System managed — keep the current policy'),('manual','Manual — notify, do not install automatically'),('daily','Automatic — every day'),('weekly','Scheduled — once a week')]: self.mode.append(key,label)
         settings.pack_start(self.mode, False, False, 0)
         self.scope = Gtk.ComboBoxText()
         self.scope.append('security','Existing unattended policy (normally security updates)')
@@ -343,7 +343,7 @@ class App(Gtk.Application):
             self.details.set_text(f"Inventory checked: {date(report['checked'])}\nLast successful repository refresh: {date(report['refreshed'])}\n{security} security updates · {sum(p['held'] for p in packages)} held packages\n{model.policy_summary(read_json(scheduler.CONFIG, scheduler.DEFAULT), report['system_auto'])}")
             self.packages.set_text('\n'.join(p['name']+' → '+p['version']+(' · security' if p['security'] else '')+(' · held' if p['held'] else '') for p in packages[:100])+ ('\n…See the native updater for all packages.' if len(packages)>100 else '') or 'No package upgrades in the current APT cache.')
         history=read_json(scheduler.STATE/'history.json',[])
-        self.history.set_text('\n'.join(date(row['time'])+' · '+row['message'] for row in reversed(history[-12:])) or 'No Axentra scheduled runs yet. Existing Zorin updates are recorded by the native updater.')
+        self.history.set_text('\n'.join(date(row['time'])+' · '+row['message'] for row in reversed(history[-12:])) or 'No Axentra scheduled runs yet. Other updates are recorded by the native updater.')
 
 
 if __name__ == '__main__': App().run(sys.argv)

@@ -231,7 +231,7 @@ def extension_status():
         'org.gnome.Shell.Extensions', '/org/gnome/Shell/Extensions',
         'org.gnome.Shell.Extensions', 'ListExtensions', None, None, 0, 2500, None).unpack()[0]
     if not records:
-        return 'GNOME Shell did not report any extensions.'
+        return 'The desktop did not report any extensions.'
     broken = [ident+' — '+str(record.get('error') or 'Incompatible version')[:120]
               for ident, record in sorted(records.items()) if record.get('state') in (3, 4)]
     return '\n'.join(broken) if broken else f'No errors reported across {len(records)} extensions.'

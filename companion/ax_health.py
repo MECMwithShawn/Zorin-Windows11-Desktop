@@ -397,8 +397,8 @@ def build(ui):
 # Categories are hints from local logs. No causal relationship is inferred.
 GUIDE = {
     'Hardware': ('Review Hardware Health under Diagnostics. Export a report if the issue repeats.', None),
-    'GNOME session crash': ('Compare the time with recent updates and extension changes. Check restore points before making changes.', 'recovery'),
-    'GNOME Shell process': ('Check whether a separate Shell session was running at this time. This record alone does not confirm a sign-out.', None),
+    'Desktop session crash': ('Compare the time with recent updates and extension changes. Check restore points before making changes.', 'recovery'),
+    'Desktop shell process': ('Check whether a separate Shell session was running at this time. This record alone does not confirm a sign-out.', None),
     'Application crash': ('Check for an app update. Compare the crash time with recent package changes.', 'updates'),
     'Extension': ('Inspect the extension and compare the last known good snapshot before changing files.', 'recovery'),
     'Sleep or resume': ('Compare this event with nearby kernel errors and check device firmware.', 'updates'),
@@ -466,8 +466,8 @@ def shell_crashes(first):
         unit = record.get('COREDUMP_USER_UNIT')
         session = {'org.gnome.Shell@wayland.service': 'Wayland',
                    'org.gnome.Shell@x11.service': 'X11'}.get(unit) if isinstance(unit, str) else None
-        label = 'GNOME session crash' if session else 'GNOME Shell process'
-        source = f'GNOME Shell ({session})' if session else 'GNOME Shell (session unconfirmed)'
+        label = 'Desktop session crash' if session else 'Desktop shell process'
+        source = f'Desktop shell ({session})' if session else 'Desktop shell (session unconfirmed)'
         # Inspect only the primary stack, since other threads and the list of
         # loaded libraries do not identify where the failure occurred.
         stack = row['message'].partition('Stack trace of thread ')[2].splitlines()[1:6]
@@ -475,7 +475,7 @@ def shell_crashes(first):
         if any('libatk-bridge-' in frame for frame in stack):
             component = 'Accessibility bridge in the crashing thread'
         elif stack and 'libshell-' in stack[0]:
-            component = 'GNOME Shell library at the top of the stack'
+            component = 'Desktop shell library at the top of the stack'
         signal = event_logs.text(record.get('COREDUMP_SIGNAL'), 16)
         pid = event_logs.text(record.get('COREDUMP_PID'), 16)
         detail = f'{component}\nProcess ID {pid} · Signal {signal}\nThe stack alone cannot identify the trigger.'
@@ -533,7 +533,7 @@ def reliability(ui):
     from gi.repository import Gtk
     page = ui.box()
     week = ui.card(page, 'Last seven days',
-                   'Up to 250 errors per journal and 32 GNOME Shell crashes and 250 hardware events, plus recent updates.')
+                   'Up to 250 errors per journal and 32 desktop shell crashes and 250 hardware events, plus recent updates.')
     status = _pack(week, ui.label('Reading local records…'))
     chart = _pack(week, ui.row())
     chart.set_homogeneous(True)

@@ -27,7 +27,7 @@ def settings():
 
 def defaults():
     return dict(source='spotlight', daily=True, enabled=True, showCredit=True, dimming=14,
-                path='/usr/share/backgrounds/Zorin.jpg', title='Zorin wallpaper', credit='', revision='', lastDay='', error='')
+                path='/usr/share/backgrounds/Zorin.jpg', title='Included wallpaper', credit='', revision='', lastDay='', error='')
 
 def load():
     try: return dict(defaults(), **json.loads((ROOT/'state.json').read_text()))
@@ -62,7 +62,7 @@ def sync(state):
               'picture-title': state['title'], 'picture-credit': state['credit']}
     for key, value in values.items():
         setter = s.set_boolean if type(value) is bool else s.set_int if type(value) is int else s.set_string
-        if not setter(key, value): s.revert(); raise RuntimeError('GNOME rejected '+key)
+        if not setter(key, value): s.revert(); raise RuntimeError('The desktop rejected '+key)
     s.apply(); Gio.Settings.sync()
 
 def prune(selected):

@@ -182,11 +182,11 @@ def compatibility(target, inventory):
     if not inventory:
         return 'No readable extension inventory.', True
     if not target:
-        return 'Select a target GNOME version to check installed extensions.', True
+        return 'Select a target desktop version to check installed extensions.', True
     risk = bool(missing) or target != 46
-    note = f'GNOME {target}   ·   {len(inventory)} extensions inspected'
+    note = f'Desktop {target}   ·   {len(inventory)} extensions inspected'
     if target != 46:
-        note += '\nAutomatic desktop repair targets GNOME 46. Review the desktop adapter before upgrading.'
+        note += '\nAutomatic desktop repair targets desktop version 46. Review the desktop adapter before upgrading.'
     if missing:
         note += '\n' + summary(missing, 'Missing or undeclared support', len(missing))
     else:

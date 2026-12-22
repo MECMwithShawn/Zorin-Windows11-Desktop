@@ -142,8 +142,8 @@ class ReliabilityTests(unittest.TestCase):
             self.assertIn(f'COREDUMP_UID={h.os.getuid()}', argv)
             self.assertEqual(len(events), 2)
             labels = {entry[1]:entry[3] for entry in events}
-            self.assertIn('Accessibility bridge', labels['GNOME session crash'])
-            self.assertIn('Shell library', labels['GNOME Shell process'])
+            self.assertIn('Accessibility bridge', labels['Desktop session crash'])
+            self.assertIn('shell library', labels['Desktop shell process'])
             self.assertNotIn('private title', str(events))
 
     def test_timeline_seven_day_scope_sorted_with_partial_journal(self):

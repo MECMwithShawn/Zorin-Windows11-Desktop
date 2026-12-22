@@ -204,7 +204,7 @@ class DisplayWindow(Gtk.ApplicationWindow):
             data=future.result();selected=self.selector.get_active_id();self.data=None;self.selector.remove_all();self.data=data
             for row in data['monitors']:self.selector.append(row['connector'],row['name']+' · '+row['connector']+(' · Main display' if row['primary'] else ''))
             if not selected or not self.selector.set_active_id(selected):self.selector.set_active(0)
-            self.status.set_text('Current configuration · updates when displays change' if data['monitors'] else 'No displays reported by GNOME.')
+            self.status.set_text('Current configuration · updates when displays change' if data['monitors'] else 'No displays reported.')
             self.render();self.copy_button.set_sensitive(bool(data['monitors']))
         except Exception as error:
             self.data=None;self.render();self.selector.remove_all()

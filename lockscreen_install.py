@@ -16,7 +16,7 @@ def files(home=None):
     result[runtime/'lockscreen_install.py']=(ROOT/'lockscreen_install.py').read_bytes()
     for name in ('lockscreen.py','lockscreen_settings.py'):result[runtime/name]=(ROOT/'companion'/name).read_bytes()
     result[home/'.local/share/applications/zorin11-lockscreen.desktop']=(
-        '[Desktop Entry]\nType=Application\nName=Lock screen settings\nComment=Windows 11 lock screen, Spotlight, Bing and Zorin wallpapers\n'
+        '[Desktop Entry]\nType=Application\nName=Lock screen settings\nComment=Windows 11 lock screen, Spotlight, Bing and included wallpapers\n'
         f'Exec=/usr/bin/python3 "{runtime}/lockscreen_settings.py"\nIcon=preferences-desktop-wallpaper\n'
         'Terminal=false\nCategories=Settings;DesktopSettings;\nStartupWMClass=local.zorin11.LockScreenSettings\n'
         'Keywords=Lock;Screen;Spotlight;Bing;Wallpaper;Personalization;\nOnlyShowIn=GNOME;\n').encode()

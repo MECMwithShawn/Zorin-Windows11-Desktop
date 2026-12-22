@@ -38,7 +38,7 @@ def _switch_user():
     # Lock the existing session before moving to GDM's login screen, as Shell does.
     _call(False,'org.gnome.ScreenSaver','/org/gnome/ScreenSaver','Lock')
     if not Gdm.goto_login_session_sync(None):
-        raise RuntimeError('GNOME could not open the user switching screen.')
+        raise RuntimeError('The user switching screen could not be opened.')
 
 
 def run(action, gnome):

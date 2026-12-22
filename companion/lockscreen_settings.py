@@ -18,7 +18,7 @@ button, combobox button { border-radius: 6px; padding: 8px 12px; }
 button.suggested-action { background: #60cdff; color: #10212b; }
 .status { color: #9bdcff; }
 '''
-NAMES = [('spotlight','Windows Spotlight'), ('bing','Bing image of the day'), ('zorin','Zorin wallpapers'), ('desktop','Use desktop background'), ('picture','Picture')]
+NAMES = [('spotlight','Windows Spotlight'), ('bing','Bing image of the day'), ('zorin','Included wallpapers'), ('desktop','Use desktop background'), ('picture','Picture')]
 
 class Preferences(Gtk.Application):
     def __init__(self):
@@ -39,10 +39,10 @@ class Preferences(Gtk.Application):
         self.window.add(scroll)
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=24); scroll.add(root)
         title = Gtk.Label(label='Lock screen', xalign=0); title.get_style_context().add_class('header'); root.pack_start(title,False,False,0)
-        subtitle = Gtk.Label(label='Personalize your first view. GNOME handles secure unlocking.',xalign=0)
+        subtitle = Gtk.Label(label='Personalize your first view. The system handles secure unlocking.',xalign=0)
         subtitle.get_style_context().add_class('muted'); root.pack_start(subtitle,False,False,0)
         self.preview = Gtk.DrawingArea(height_request=300); self.preview.connect('draw',self.draw_preview); root.pack_start(self.preview,False,False,0)
-        hint = Gtk.Label(label='Preview · Password entry and account photo use the native GNOME unlock screen.', xalign=0, wrap=True)
+        hint = Gtk.Label(label='Preview · Password entry and account photo use the system unlock screen.', xalign=0, wrap=True)
         hint.get_style_context().add_class('muted'); root.pack_start(hint,False,False,0)
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12); card.get_style_context().add_class('card'); root.pack_start(card,False,False,0)
         self.source = Gtk.ComboBoxText()
@@ -55,7 +55,7 @@ class Preferences(Gtk.Application):
         for cell in self.zorin.get_cells():
             cell.set_property('ellipsize', 3); cell.set_property('max-width-chars', 28)
         self.zorin.set_active_id(selected); self.zorin.connect('changed',self.zorin_changed)
-        self.zorinrow=self.row(card,'Included Zorin wallpapers',self.zorin)
+        self.zorinrow=self.row(card,'Included wallpapers',self.zorin)
         buttons=Gtk.Box(spacing=8); self.next=Gtk.Button(label='Get another picture'); self.next.connect('clicked',self.fetch_photo); buttons.pack_start(self.next,False,False,0)
         self.browse=Gtk.Button(label='Browse pictures'); self.browse.connect('clicked',self.browse_photo); buttons.pack_start(self.browse,False,False,0)
         card.pack_start(buttons,False,False,0)
@@ -87,11 +87,11 @@ class Preferences(Gtk.Application):
             result=Gio.bus_get_sync(Gio.BusType.SESSION,None).call_sync('org.gnome.Shell.Extensions','/org/gnome/Shell/Extensions','org.gnome.Shell.Extensions','GetExtensionInfo',GLib.Variant('(s)',(lockscreen.UUID,)),None,0,1500,None).unpack()[0]
             state=result.get('state')
             if state==1:
-                message='Applied. The next lock screen uses these settings.' if self.draft['enabled'] else 'Applied. Native GNOME appearance is selected.'
-            elif state==2:message='Saved. Enable Axentra Windows 11 Lock Screen in GNOME Extensions to use this appearance.'
-            elif state==3:message='Saved, but GNOME could not load the extension: '+str(result.get('error','Check GNOME Extensions.'))[:160]
-            else:message='Saved settings take effect after your next normal sign-in. GNOME has not loaded this new extension yet.'
-        except Exception:message='Saved. GNOME extension status is unavailable; first activation requires a normal sign-in.'
+                message='Applied. The next lock screen uses these settings.' if self.draft['enabled'] else 'Applied. The standard appearance is selected.'
+            elif state==2:message='Saved. Enable Axentra Windows 11 Lock Screen in Extensions to use this appearance.'
+            elif state==3:message='Saved, but the desktop could not load the extension: '+str(result.get('error','Check Extensions.'))[:160]
+            else:message='Saved settings take effect after your next normal sign-in. The desktop has not loaded this new extension yet.'
+        except Exception:message='Saved. Extension status is unavailable; first activation requires a normal sign-in.'
         self.status.set_text(message)
 
     def visibility(self):
@@ -122,7 +122,7 @@ class Preferences(Gtk.Application):
         path=self.zorin.get_active_id()
         if path:
             self.dirty=True
-            self.draft.update(path=path,title=Path(path).stem.replace('-',' '),credit='Included with Zorin OS',assetSource='zorin',lastDay='');self.update_preview();self.status.set_text('Preview changes, then choose Apply.')
+            self.draft.update(path=path,title=Path(path).stem.replace('-',' '),credit='Included with this PC',assetSource='zorin',lastDay='');self.update_preview();self.status.set_text('Preview changes, then choose Apply.')
 
     def update_preview(self):
         path=lockscreen.gnome_wallpaper.current_path() if self.draft['source']=='desktop' else Path(self.draft['path'])
