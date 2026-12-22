@@ -66,6 +66,20 @@ The existing `/etc/apt/apt.conf.d/99axentra-desktop-guard` hooks remain mandator
 
 This agent manages APT packages. Flatpak, app stores and firmware continue using their existing updaters. Scheduled-run history is shown in the window; detailed administrator logs are in `/var/log/axentra-update-agent.log` and `journalctl -u axentra-update-agent.service`. Installer/model tests and an isolated GTK test cover the controls; package installation is deliberately not triggered during UI testing.
 
+## Search
+
+The Search button opens its own window for apps, files, folders and settings. An index of file names makes results appear as you type.
+
+- **Combine words and types:** `resume + pdf`, `budget excel`, `beach photos last month`. Type words narrow the results; choose **Search for those words instead** to use them literally.
+- **Narrow further:** use the category tabs, the file type buttons, the date list or the sort list.
+- **Forgiving:** one-letter typos are corrected, and a few common words are treated as the same (resume and CV, invoice and receipt).
+- **Inside documents:** words in PDF, Word, Excel, PowerPoint, OpenDocument and text files are matched too. PDFs need `pdftotext`, which `install-system-deps.sh` includes. Scanned PDFs without text are found by name only.
+- **Previews:** photos and PDFs show thumbnails, which are prepared in the background for up to 12,000 recent files.
+
+Your own files rank above files inside programming projects. Hidden items, links, `node_modules` and other build folders, network drives and excluded folders are not indexed. OneDrive names are indexed separately; an online-only file is never downloaded until you open it.
+
+`zorin11-search-index.timer` refreshes the index every 10 minutes, and opening Search refreshes it too. The first run takes about a minute for a million files. To rebuild it, delete `~/.cache/zorin11-hub/search-index-v1.db` and run `systemctl --user start --no-block zorin11-search-index.service`.
+
 ## Start and Search on multiple displays
 
 Clicking Start or Search opens it on the taskbar you used. Keyboard shortcuts default to the primary monitor. To have them follow the pointer instead, run the following command after signing in with the updated GNOME extension.
@@ -317,6 +331,10 @@ Taskbar apps sit on the screen's centre line, as in Windows 11, while they fit. 
 ```bash
 gsettings --schemadir ~/.local/share/gnome-shell/extensions/zorin11@zorin-os-fixes/schemas set org.gnome.shell.extensions.zorin11 adaptive-taskbar-center false
 ```
+
+### Task View button
+
+Turn **Settings → Personalization → Taskbar → Task View button** off to hide it on every display. **Win+Tab** still opens Task View.
 
 ### Tray drawer
 

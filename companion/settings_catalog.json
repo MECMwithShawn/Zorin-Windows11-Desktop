@@ -205,7 +205,7 @@
     "storage": "disk drive capacity space",
     "about": "processor ram memory device specifications version service tag warranty expiration support express code",
     "notifications": "do not disturb dnd banners alerts",
-    "search-start": "recommended recent documents privacy excluded folders search locations app shortcuts",
+    "search-start": "recommended recent documents privacy excluded folders search locations app shortcuts index files inside documents",
     "devices": "bluetooth paired connect disconnect headphones keyboard battery printers mouse camera webcam",
     "home": "control center overview dashboard favorite recent",
     "recovery": "recovery center backups restore point snapshot rollback repair extensions automatic restore",
@@ -223,6 +223,6 @@
     "permissions": "privacy security camera microphone access app permissions firewall disk encryption authentication activity",
     "update-management": "software update schedule sources apt firmware flatpak snap gnome extensions automatic backup policy installation history",
     "hardware": "cpu temperature core 0 hardware monitoring logging thermal throttling faults smart sensors fans warranty report",
-    "taskbar": "icon size bigger smaller tray hidden icons arrow panel height"
+    "taskbar": "icon size bigger smaller tray hidden icons arrow panel height hide task view button"
   }
 }

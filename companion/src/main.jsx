@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import './style.css';
 import {Explorer} from './explorer.jsx';
 import {UnifiedSearch} from './unified-search.jsx';
+import {SearchWindow} from './search-window.jsx';
 import {Fence} from './fences.jsx';
 import './explorer.css';
 import {Settings} from './settings.jsx';
@@ -174,6 +175,7 @@ function App(){
  </div>;
 
  if(data.mode==='settings')return <Settings data={data} toast={toast} initialPage={page}/>;
+ if(data.mode==='search')return <SearchWindow data={data} toast={toast}/>;
  if(data.mode==='explorer')return <Explorer data={data} toast={toast}/>;
  if(data.mode==='notifications')return <NotificationCenter data={data} toast={toast}/>;
  if(data.mode==='quick')return <QuickSettings data={data} toast={toast}/>;

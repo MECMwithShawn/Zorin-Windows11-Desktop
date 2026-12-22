@@ -92,6 +92,7 @@ export default class Zorin11 extends Extension {
             this._placeCompanion(win);
         });
         this._connect(this._settings,'changed::start-button',()=>this._panels());
+        this._connect(this._settings,'changed::task-view-button',()=>this._panels());
         this._connect(Main.layoutManager,'monitors-changed',()=>{this._startMonitor=null;this._panels();});
         this._watchTaskbar();
         this._panels();
@@ -273,6 +274,7 @@ export default class Zorin11 extends Extension {
                 ['search', 'Search', 'search.svg', 'system-search-symbolic', 1],
                 ['tasks', 'Task View', 'taskview.svg', 'focus-windows-symbolic', 1.14],
             ].entries()) {
+                if (action === 'tasks' && !this._settings.get_boolean('task-view-button')) continue;
                 // Start can use the image chosen in Search & Start settings when it still exists.
                 const custom=action==='start'?this._settings.get_string('start-button'):'';
                 const file=custom&&GLib.file_test(custom,GLib.FileTest.IS_REGULAR)?custom:`${this.path}/${name}`;
@@ -362,10 +364,11 @@ export default class Zorin11 extends Extension {
     }
     _placeCompanion(win) {
         const title=win.get_title() || '';
-        if(!['Zorin 11 Start','Quick settings','Notifications and calendar'].includes(title))return;
+        if(!['Zorin 11 Start','Zorin 11 Search','Quick settings','Notifications and calendar'].includes(title))return;
         if(!(win.get_wm_class() || '').toLowerCase().startsWith('zorin11'))return;
         let index = global.display.get_current_monitor();
-        if (title === 'Zorin 11 Start') {
+        const centered = title === 'Zorin 11 Start' || title === 'Zorin 11 Search';
+        if (centered) {
             const target = this._startMonitor;
             this._startMonitor = null;
             index = target && target.until >= GLib.get_monotonic_time()
@@ -373,7 +376,7 @@ export default class Zorin11 extends Extension {
         }
         const area = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(index);
         const r=win.get_frame_rect();
-        const x=title==='Zorin 11 Start'?area.x+(area.width-r.width)/2:area.x+area.width-r.width-12;
+        const x=centered?area.x+(area.width-r.width)/2:area.x+area.width-r.width-12;
         win.move_frame(true,Math.round(x),Math.max(area.y+12,area.y+area.height-r.height-12));
         win.make_above();win.activate(global.get_current_time());
     }

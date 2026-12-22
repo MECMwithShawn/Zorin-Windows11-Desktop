@@ -16,7 +16,7 @@ export function UnifiedSearch({query,input}){
   const id=++sequence;setResponse(null);setSelected(null);
   const receive=e=>{if(e.detail.type==='search-results'&&e.detail.id===id)setResponse({...e.detail,query});};
   window.addEventListener('desktop-message',receive);
-  const timer=setTimeout(()=>send('search-query',{id,query}),180);
+  const timer=setTimeout(()=>send('search-query',{id,query}),80);
   return()=>{clearTimeout(timer);window.removeEventListener('desktop-message',receive);send('search-cancel');};
  },[query]);
  const items=(response?.results||[]).filter(i=>filter==='all'||filter===i.kind);
@@ -45,7 +45,7 @@ export function UnifiedSearch({query,input}){
   <nav className="search-filters" aria-label="Search categories">{filters.map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>{setFilter(id);setSelected(null);}}>{label}</button>)}</nav>
   <div className="unified-status" role="status">{!response||response.searching?'Searching…':response.error?'Search unavailable: '+response.error:items.length?`${items.length} ${items.length===1?'result':'results'} · ${filter==='app'?'Click or press Enter to open':'Enter or double-click to open'}`:'No matching results.'}</div>
   <div className="unified-layout"><div className="unified-results" aria-label="Matching items">{items.map((result,i)=><button key={result.key} className={'unified-result'+(i===index?' selected':'')} aria-label={result.name+', '+labels[result.kind]} aria-current={i===index?'true':undefined} onFocus={()=>setSelected(result.key)} onMouseEnter={()=>result.kind==='app'&&setSelected(result.key)} onClick={()=>result.kind==='app'?open(result):setSelected(result.key)} onDoubleClick={()=>result.kind!=='app'&&open(result)}>
-   <Icon item={result}/><span><strong>{result.name}</strong><small>{labels[result.kind]}{['file','folder'].includes(result.kind)?' · '+result.description:''}</small></span>
+   <Icon item={result}/><span><strong>{result.name}</strong><small>{labels[result.kind]}{['file','folder'].includes(result.kind)?' · '+result.description+(result.inside?' · Found inside the file':''):''}</small></span>
   </button>)}</div>
   {item&&<section className="search-detail" aria-label="Selected result"><div className="search-detail-heading">{item.kind==='app'?<button className="search-launch" aria-label={'Open '+item.name} title={'Open '+item.name} onClick={()=>open(item)}><Icon item={item}/></button>:<Icon item={item}/>}<h2>{item.name}</h2><p>{item.description||labels[item.kind]}</p></div>
   {item.kind==='app'?<dl className="search-app-details" aria-busy={details?.key!==item.key}>{details?.key===item.key?detailRows.filter(([id])=>details.details?.[id]).map(([id,label])=><div key={id}><dt>{label}</dt><dd>{details.details[id]}</dd></div>):<div><dt>Details</dt><dd>Loading…</dd></div>}{(item.categories||[]).filter(Boolean).length>0&&<div><dt>Category</dt><dd>{item.categories.filter(Boolean).join(', ')}</dd></div>}</dl>
@@ -53,6 +53,6 @@ export function UnifiedSearch({query,input}){
   {item.kind==='app'&&<div className="search-app-actions">{(item.actions||[]).map(action=><button key={action.id} onClick={()=>send('app-action',{id:item.id,shortcut:action.id})}>{action.name}</button>)}</div>}
   {item.kind==='file'&&<FilePreview item={item} location={query} actionPrefix="search"/>}
   </section>}</div>
-  <p className="search-scope">Files: {response?.scope?.length??0} search folders. Hidden items, links and excluded folders stay private. <button onClick={()=>send('settings',{page:'search-start'})}>Choose folders</button>{response?.filesNeedMore?' Type at least two characters to search files.':''}{response?.limited?' Search was limited; some files may be missing.':''}</p>
+  <p className="search-scope">{response?.indexing?'Learning where your files are; more results will appear in a minute.':'Hidden items, links and excluded folders are left out.'} <button onClick={()=>send('settings',{page:'search-start'})}>Choose folders</button>{response?.filesNeedMore?' Type at least two characters to search files.':''}{response?.limited?' Search was limited; some files may be missing.':''}</p>
  </section>;
 }

@@ -88,6 +88,21 @@ def session(temp,output):
             until(lambda:opened.exists() and opened.read_text()=='--settings '+page)
         print('Taskbar: buttons follow the icon size and the menu opens our Settings',flush=True)
 
+        # Hiding Task View removes only its button, on every bar, and it comes back in place.
+        source=Gio.SettingsSchemaSource.new_from_directory(str(extension/'schemas'),Gio.SettingsSchemaSource.get_default(),False)
+        bar=Gio.Settings.new_full(source.lookup('org.gnome.shell.extensions.zorin11',False),None,None)
+        full=icons()[0]['sizes'];assert len([s for s in full if s])==3,full
+        os.environ['ZORIN11_EXTENSION_SCHEMAS']=str(extension/'schemas')
+        os.environ['ZORIN11_CONFIG_DIR']=str(temp/'config/zorin11-hub')
+        import app
+        refreshed=[];hub=SimpleNamespace(extension_settings=app.Hub.extension_settings,update_settings_surface=lambda:refreshed.append(1))
+        for shown in (False,True):
+            app.Hub.settings_action(hub,SimpleNamespace(mode='settings'),dict(action='settings-task-view-button',value=shown))
+            until(lambda:icons() and all(i['visible'] and i['sizes'][:2]==full[:2] and bool(i['sizes'][2])==shown for i in icons()))
+            time.sleep(.7);capture(f"task-view-{'shown' if shown else 'hidden'}.png")
+        assert len(refreshed)==2 and bar.get_boolean('task-view-button')
+        print('Task View button: hides and returns live',flush=True)
+
         # The companion writes the key through the installed extension's schema, as it does live.
         os.environ['ZORIN11_EXTENSION_SCHEMAS']=str(extension/'schemas')
         os.environ['ZORIN11_CONFIG_DIR']=str(temp/'config/zorin11-hub')

@@ -96,7 +96,7 @@ class Multitasking:
     def shell(self,title,width,height,area,position=None):
         self.close(False)
         for surface in self.hub.surfaces.values():
-            if surface.mode in ('start','quick','notifications'):surface.hide()
+            if surface.mode in ('start','search','quick','notifications'):surface.hide()
         win=Gtk.Window(title=title);self.window=win
         win.set_decorated(False);win.set_skip_taskbar_hint(True);win.set_skip_pager_hint(True)
         win.set_type_hint(Gdk.WindowTypeHint.UTILITY);win.set_keep_above(True)

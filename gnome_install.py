@@ -271,6 +271,8 @@ def install(snipping_binary=None, upgrading=None):
     import thumbnail_cache
     files.update({HOME/'.config/systemd/user'/name:text.encode()
                   for name,text in thumbnail_cache.units(DEST).items()})
+    import file_index
+    files.update({HOME/'.config/systemd/user'/name:text.encode() for name,text in file_index.units(DEST).items()})
     write_files(files)
     motion_install.compile_schema()
     # Extensions switched off by hand stay off after an update.
@@ -287,6 +289,7 @@ def install(snipping_binary=None, upgrading=None):
     # A running Python daemon keeps its old preset catalog after files are upgraded.
     subprocess.run(['systemctl','--user','try-restart','zorin11-audio-effects.service'],check=True)
     subprocess.run(['systemctl','--user','enable','--now','zorin11-thumbnail-cache.timer'],check=True)
+    subprocess.run(['systemctl','--user','enable','--now','zorin11-search-index.timer'],check=True)
     subprocess.run(['systemctl','--user','enable','--now',lockscreen_install.UNIT+'.timer'],check=True)
     subprocess.run(['glib-compile-schemas',str(EXTENSION/'schemas')],check=True)
     subprocess.run(['glib-compile-schemas',str(HOME/'.local/share/gnome-shell/extensions'/desktop_menu_install.UUID/'schemas')],check=True)
@@ -342,6 +345,9 @@ def restore():
     subprocess.run(['systemctl','--user','disable','--now','zorin11-session-cleanup.service'],capture_output=True)
     subprocess.run(['systemctl','--user','disable','--now','zorin11-thumbnail-cache.timer'],capture_output=True)
     subprocess.run(['systemctl','--user','stop','zorin11-thumbnail-cache.service'],capture_output=True)
+    subprocess.run(['systemctl','--user','disable','--now','zorin11-search-index.timer'],capture_output=True)
+    subprocess.run(['systemctl','--user','stop','zorin11-search-index.service','zorin11-search-cloud.service'],capture_output=True)
+    for leftover in (Path(os.environ.get('XDG_CACHE_HOME',str(HOME/'.cache')))/'zorin11-hub').glob('search-index-v1*'):leftover.unlink()
     subprocess.run(['systemctl','--user','disable','--now',lockscreen_install.UNIT+'.timer'],capture_output=True)
     subprocess.run(['systemctl','--user','stop',lockscreen_install.UNIT+'.service'],capture_output=True)
     subprocess.run(['gnome-extensions','disable',lockscreen_install.UUID],capture_output=True)

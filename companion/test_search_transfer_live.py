@@ -17,8 +17,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 if '--private' not in sys.argv:
-    raise SystemExit(subprocess.run(['xvfb-run','-a','dbus-run-session','--','/usr/bin/python3',__file__,'--private',*sys.argv[1:]],
-        env=dict(os.environ,GDK_BACKEND='x11',GTK_USE_PORTAL='0'),timeout=60).returncode)
+    with tempfile.TemporaryDirectory() as cache:  # Never the user's own search index.
+        raise SystemExit(subprocess.run(['xvfb-run','-a','dbus-run-session','--','/usr/bin/python3',__file__,'--private',*sys.argv[1:]],
+            env=dict(os.environ,GDK_BACKEND='x11',GTK_USE_PORTAL='0',XDG_CACHE_HOME=cache),timeout=60).returncode)
 import gi
 gi.require_version('Gtk','3.0');gi.require_version('WebKit2','4.1')
 from gi.repository import Gtk,WebKit2,GLib,Gdk
@@ -61,16 +62,17 @@ def background(task,success,failure):
 def load_folder(s,path,hidden=False):
     s.request_id+=1;s.location=path;s.file_state=explorer.listing(path,hidden)
     send(dict(type='state',data=dict(s.file_state,mode='explorer')))
-surface=SimpleNamespace(mode='start',location=str(source),send=send,file_state=None,
+surface=SimpleNamespace(mode='start',hide=lambda:None,location=str(source),send=send,file_state=None,
     request_id=0,ready=True,set_title=lambda title:None,
     update=lambda:send(dict(type='state',data=dict(surface.file_state,mode='explorer'))))
 hub=SimpleNamespace(apps={a['id']:a for a in apps},app_info=lambda ident:apps[0],background=background,
-    start_preferences=Preferences(base/'preferences.json',[str(source)]),
+    start_preferences=Preferences(base/'preferences.json',[str(source)]),recent_history_allowed=lambda:True,
     surfaces={'start':surface},copied_files=([],False,''),start=SimpleNamespace(hide=lambda:None),
     load_folder=load_folder,launch=lambda ident:opened.append(('app',ident)),
     open_settings=lambda page:opened.append(('setting',page)),open_explorer=lambda path:opened.append(('path',path)))
 for name in ('start_search','search_action','preview_file','start_preview','file_action','start_transfer','search_folder'):
     setattr(hub,name,lambda *args,n=name:getattr(Hub,n)(hub,*args))
+hub.start_preferences.state['wholeHome']=False
 hub.clipboard_owner=Gtk.Invisible()
 targets=[Gtk.TargetEntry.new(name,0,i) for i,name in enumerate(['x-special/gnome-copied-files','text/uri-list','UTF8_STRING','TEXT','STRING'])]
 Gtk.selection_add_targets(hub.clipboard_owner,Gdk.SELECTION_CLIPBOARD,targets)

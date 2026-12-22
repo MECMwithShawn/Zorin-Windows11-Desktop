@@ -91,7 +91,7 @@ class Preferences:
         self.defaults = paths(list(defaults))
         self.state = dict(roots=self.defaults[:], exclusions=[], recentDocuments=True, style=STYLES[0], tiles={},
                           layout='default', columns=COLUMNS[0], showRecommended=True, tabs=[],
-                          transparency=0, corners='style', button='windows11')
+                          transparency=0, corners='style', button='windows11', wholeHome=True, documentContents=True)
         try:
             if self.file.stat().st_size <= 524288:
                 data = json.loads(self.file.read_text())
@@ -107,7 +107,10 @@ class Preferences:
                         ('showRecommended', lambda v: v if isinstance(v, bool) else None, True),
                         ('transparency', lambda v: v if v in TRANSPARENCY and not isinstance(v, bool) else None, 0),
                         ('corners', lambda v: v if v in CORNERS else None, 'style'),
-                        ('button', lambda v: v if v in BUTTONS else None, 'windows11')):
+                        ('button', lambda v: v if v in BUTTONS else None, 'windows11'),
+                        # Someone who already chose their own search folders keeps exactly those.
+                        ('wholeHome', lambda v: v if isinstance(v, bool) else None, self.state['roots'] == self.defaults),
+                        ('documentContents', lambda v: v if isinstance(v, bool) else None, True)):
                     try:
                         value = check(data.get(key, default))
                     except ValueError:
@@ -119,11 +122,22 @@ class Preferences:
     def snapshot(self):
         return copy.deepcopy(self.state)
 
+    def search_roots(self):
+        """Folders covered by search; the whole home folder also covers new folders in it."""
+        roots = [Path(p) for p in self.state['roots']]
+        if self.state['wholeHome']:
+            roots = [p for p in roots if Path.home() not in p.parents]
+            roots.append(Path.home())
+        return [str(p) for p in roots if not any(other != p and other in p.parents for other in roots)]
+
     def change(self, operation, key=None, value=None):
         state = self.snapshot()
         if operation == 'reset':
             state['roots'] = self.defaults[:]
             state['exclusions'] = []
+            state['wholeHome'] = True
+        elif operation in ('wholeHome', 'documentContents') and isinstance(value, bool):
+            state[operation] = value
         elif operation == 'recent' and isinstance(value, bool):
             state['recentDocuments'] = value
         elif operation == 'style' and value in STYLES:

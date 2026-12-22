@@ -17,5 +17,6 @@
 <key name="start-at-pointer" type="b"><default>false</default><summary>Open Start and Search keyboard shortcuts on the display containing the pointer</summary></key>
 <key name="start-button" type="s"><default>''</default><summary>Start button image</summary><description>Absolute path of the taskbar Start button image chosen in Search &amp; Start settings; empty uses the bundled Windows 11 icon.</description></key>
 <key name="adaptive-taskbar-center" type="b"><default>true</default><summary>Adaptive taskbar centering</summary><description>Keep taskbar apps on the screen centre while they fit and move them into the free space beside the tray when they would be clipped, like Windows 11.</description></key>
+<key name="task-view-button" type="b"><default>true</default><summary>Show the Task View button on the taskbar</summary></key>
 <key name="tray-drawer" type="b"><default>true</default><summary>Fold tray icons behind an arrow</summary><description>Open hidden tray icons in a flyout so the taskbar never moves.</description></key>
 <key name="maximize-hover" type="b"><default>false</default><summary>Maximize hover</summary><description>Show Snap Layouts when a supported app exposes its maximize button through accessibility.</description></key></schema></schemalist>

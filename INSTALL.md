@@ -81,7 +81,8 @@ If your assistant only chats and cannot run commands, follow the steps above you
 - **System packages:** `install-system-deps.sh` installs packages from Zorin's software sources, adds Flathub and installs Mission Center.
 - **Your account:** the desktop extensions, the Start, Explorer and Settings companion, icons, fonts and tools go into your home folder. Taskbar, theme and shortcut settings are changed, with the old values saved in `~/.config/zorin11-gnome/`.
 - **Lock screen:** it gets a Windows 11 look with the wallpaper that came with Zorin. Unlocking still uses your normal password. Daily Spotlight or Bing photos start only if you choose them in **Lock screen settings**.
-- **Running in the background:** the desktop companion, an update checker that notifies you about system updates but installs nothing, a low-priority job that prepares photo thumbnails, and a small sign-out cleanup. You can turn off the update checker in **Settings → Software Update**.
+- **Running in the background:** the desktop companion, an update checker that notifies you about system updates but installs nothing, low-priority jobs that prepare photo thumbnails and keep the search index current, and a small sign-out cleanup. You can turn off the update checker in **Settings → Software Update**.
+- **Search index:** a private list of your file names, plus the words in your documents, is kept in `~/.cache/zorin11-hub` and only your account can read it. Nothing is sent anywhere. **Settings → Search & Start** lets you exclude folders or turn off searching inside documents. Undoing the theme deletes the index.
 - **Not changed:** your documents, desktop wallpaper, sign-in screen and passwords. Other accounts on the computer keep their own desktop.
 
 Hardware monitoring, scheduled updates, security-key sign-in and snapshots before updates are optional extras with their own setup. They stay off until you set them up.

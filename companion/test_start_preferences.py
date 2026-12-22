@@ -28,7 +28,7 @@ class StartPreferencesTests(unittest.TestCase):
         reloaded.change('reset')
         self.assertEqual(reloaded.snapshot(), dict(roots=[str(self.docs)], exclusions=[], recentDocuments=False, style='windows11', tiles={},
             layout='default', columns=6, showRecommended=True, tabs=[],
-            transparency=0, corners='style', button='windows11'))
+            transparency=0, corners='style', button='windows11', wholeHome=True, documentContents=True))
 
     def test_start_style_persists_and_old_files_default_to_windows11(self):
         self.file.write_text('{"roots": [], "exclusions": [], "recentDocuments": true}')

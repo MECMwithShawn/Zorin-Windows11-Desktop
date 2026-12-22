@@ -19,7 +19,7 @@ if '--private' not in sys.argv:
     with tempfile.TemporaryDirectory() as private:
         raise SystemExit(subprocess.run(['xvfb-run','-a','dbus-run-session','--','/usr/bin/python3',__file__,'--private',*sys.argv[1:]],
             env=dict(os.environ,GDK_BACKEND='x11',GTK_USE_PORTAL='0',GSETTINGS_BACKEND='memory',
-                     XDG_CONFIG_HOME=private+'/config',XDG_DATA_HOME=private+'/data'),timeout=60).returncode)
+                     XDG_CONFIG_HOME=private+'/config',XDG_DATA_HOME=private+'/data',XDG_CACHE_HOME=private+'/cache'),timeout=60).returncode)
 import gi
 gi.require_version('Gtk','3.0');gi.require_version('WebKit2','4.1')
 from gi.repository import Gtk,WebKit2,GLib,Gio
@@ -66,7 +66,8 @@ def update():send(dict(type='state',data=payload()))
 page_messages=[]
 surface=SimpleNamespace(mode='start',send=send,update=update,hide=lambda:None,
                         pages=SimpleNamespace(handle=page_messages.append))
-hub=SimpleNamespace(apps={app.get_id():app},start=surface,surfaces={'start':surface},background=background,
+reindexed=[]
+hub=SimpleNamespace(refresh_index=lambda **_:reindexed.append(1),apps={app.get_id():app},start=surface,surfaces={'start':surface},background=background,
     store=SimpleNamespace(used=lambda ident:opened.append(('app',ident))),broadcast=update,
     start_preferences=Preferences(base/'preferences.json',[str(docs)]),recent_documents=[],recent_generation=0,recent_timer=0,
     recent_manager=Gtk.RecentManager(filename=str(base/'recent.xbel')),privacy=Gio.Settings.new('org.gnome.desktop.privacy'),
@@ -144,7 +145,12 @@ def verify():
             if marker.exists():break
             time.sleep(.1)
         assert marker.exists(),'Desktop action did not execute'
-        settings();choices.append(extra);click('Add search folder')
+        settings()
+        # Choosing folders is offered once whole-home search is off.
+        assert not js('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Add search folder")')
+        assert js('(()=>{const b=document.querySelector("[aria-label=\\"Search my whole home folder\\"]");b.click();return true})()')
+        wait('window.desktopState.startPreferences.wholeHome===false');assert reindexed
+        choices.append(extra);click('Add search folder')
         wait('window.desktopState.startPreferences.roots.length===2')
         choices.append(docs);click('Exclude a folder')
         wait('window.desktopState.startPreferences.exclusions.length===1')

@@ -2,6 +2,7 @@
 """React desktop UI hosted by GTK/WebKit, with native Xfce integration."""
 import json
 import signal
+import sqlite3
 import mimetypes
 import os
 from pathlib import Path
@@ -27,6 +28,7 @@ import accessible_appearance
 from app_launch import child_environment, launch_context
 import file_preview
 import file_thumbnails
+import smart_search
 import unified_search
 import app_details
 import fences
@@ -69,7 +71,7 @@ class Surface(Gtk.ApplicationWindow):
         self.backdrop = None
         self.maximized = False
         self.drag_timer = 0
-        self.set_title({'start':'Zorin 11 Start','quick':'Quick settings','notifications':'Notifications and calendar','explorer':'File Explorer','settings':'Settings','group':'Desktop group'}[self.mode])
+        self.set_title({'start':'Zorin 11 Start','search':'Zorin 11 Search','quick':'Quick settings','notifications':'Notifications and calendar','explorer':'File Explorer','settings':'Settings','group':'Desktop group'}[self.mode])
         self.set_wmclass("zorin11-hub", "Zorin11-hub")
         self.set_decorated(False)
         self.set_skip_taskbar_hint(self.mode not in ('explorer','settings'))
@@ -177,6 +179,8 @@ class Surface(Gtk.ApplicationWindow):
             elif self.mode == 'explorer':
                 data = dict(self.file_state or {'path':self.location,'title':'Home','entries':[], 'places':explorer.place_paths(), 'clouds':explorer.cloud_places()}, mode='explorer')
                 data.update(maximized=self.maximized,focused=self.is_active())
+            elif self.mode == 'search':
+                data = self.hub.search_payload()
             elif self.mode == 'settings':
                 data = dict(self.hub.settings_data,mode='settings',maximized=self.maximized,
                             focused=self.is_active(),busy=self.hub.settings_busy)
@@ -206,9 +210,9 @@ class Surface(Gtk.ApplicationWindow):
 
     def on_key(self, window, event):
         if event.keyval == Gdk.KEY_Escape:
-            if self.mode in ('start','notifications') and self.ready:
+            if self.mode in ('start','search','notifications') and self.ready:
                 self.send({'type':'escape'})
-            elif self.mode in ('start','quick', 'notifications'):
+            elif self.mode in ('start','search','quick', 'notifications'):
                 self.hide()
             elif self.hub.peeking:
                 self.hub.peek()
@@ -404,6 +408,8 @@ class Hub(Gtk.Application):
         self.context.get_security_manager().register_uri_scheme_as_secure('zorin11')
         self.start = Surface(self)
         self.surfaces['start'] = self.start
+        self.search = Surface(self, mode='search')
+        self.surfaces['search'] = self.search
         self.quick = Surface(self, mode='quick')
         self.surfaces['quick'] = self.quick
         self.notifications=Surface(self,mode='notifications')
@@ -509,7 +515,7 @@ class Hub(Gtk.Application):
                 x = y = None
             self.new_fence(x, y)
         elif '--search' in args:
-            self.show_start(area=self.start_area(args))
+            self.toggle_search(self.start_area(args))
         elif '--groups' in args:
             self.show_start('groups')
         elif '--notifications' in args:
@@ -876,7 +882,55 @@ class Hub(Gtk.Application):
         else:
             self.show_start(area=area)
 
+    def toggle_search(self, area=None):
+        if self.search.get_visible():
+            self.search.hide()
+        else:
+            self.show_search(area)
+
+    def show_search(self, area=None):
+        self.start.hide();self.notifications.hide();self.quick.hide()
+        anchor = None if is_gnome() else panel_button('Start')
+        geometry = self.work_area(anchor[0], anchor[1]) if anchor else area or self.monitor_geometry(primary=is_gnome())
+        width, height = min(940, geometry.width-24), min(740, geometry.height-24)
+        self.search.set_size_request(width, height);self.search.resize(width, height)
+        x, y = geometry.x+(geometry.width-width)//2, max(geometry.y+12, geometry.y+geometry.height-height-12)
+        self.capture_backdrop(self.search, x, y, width, height)
+        self.search.move(x, y);self.search.show_all()
+        self.search.present_with_time(Gdk.CURRENT_TIME)
+        GLib.timeout_add(60, lambda: (self.search.move(x,y), False)[1])
+        self.search.update()
+        if self.search.ready:self.search.send({'type':'show','page':'home'})
+        self.refresh_index()
+
+    def search_payload(self):
+        private = getattr(self, 'profile_private', False)
+        recent = [] if private else [i for i in self.store.state['recent'] if i in self.apps][:5]
+        return dict(mode='search', home=str(Path.home()), recentApps=[dict(self.app_info(i), kind='app', recent=True, key='recent:'+i) for i in recent])
+
+    def refresh_index(self, documents=False):
+        """Pick up new, moved and deleted files; unchanged folders cost almost nothing."""
+        if getattr(self, 'indexing', None):
+            self.index_again = getattr(self, 'index_again', False) or documents
+            return
+        if not documents and time.monotonic()-getattr(self, 'indexed_at', -60) < 15:return
+        command = ['nice', '-n', '10', '/usr/bin/python3', str(BASE/'file_index.py')]
+        process = subprocess.Popen(command+([] if documents else ['--names-only']), stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, env=child_environment())
+        self.indexing = process
+        def finished(pid, status):
+            process.returncode = status
+            output = process.stdout.read();process.stdout.close()
+            self.indexing = None;self.indexed_at = time.monotonic()
+            try:changed = json.loads(output)['changed']
+            except (ValueError, KeyError, TypeError):changed = None
+            if changed and self.search.get_visible() and self.search.ready:self.search.send({'type':'search-refresh'})
+            if getattr(self, 'index_again', False):
+                self.index_again = False;self.refresh_index(documents=True)
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, process.pid, finished)
+
     def show_start(self, page='home', area=None):
+        self.search.hide()
         self.refresh_recent_documents()
         self.notifications.hide()
         self.quick.hide()
@@ -1196,7 +1250,7 @@ class Hub(Gtk.Application):
             self.multitasking.show_tasks()
         elif action.startswith('settings-') and surface.mode=='settings':
             self.settings_action(surface,message)
-        elif action.startswith('search-') and surface.mode=='start':
+        elif action.startswith('search-') and surface.mode in ('start','search'):
             self.search_action(surface,message)
         elif action.startswith('file-') and surface.mode=='explorer':
             self.file_action(surface, message)
@@ -1426,7 +1480,7 @@ class Hub(Gtk.Application):
         surface.update()
 
     def show_quick(self):
-        self.start.hide();self.notifications.hide()
+        self.start.hide();self.search.hide();self.notifications.hide()
         if self.quick.get_visible():self.quick.hide();return
         count=len(quick_controls.saved_tiles(self.store.state))
         self.show_flyout(self.quick,368,(490 if quick_controls.backlights() else 430)+max(0,(count+2)//3-2)*84)
@@ -1489,7 +1543,7 @@ class Hub(Gtk.Application):
         self.notification_data=value;self.notifications.update()
 
     def show_notifications(self):
-        self.start.hide();self.quick.hide()
+        self.start.hide();self.search.hide();self.quick.hide()
         if self.notifications.get_visible():self.notifications.hide();return
         self.show_flyout(self.notifications,400,800,'Notification center')
         if self.notifications.ready:self.notifications.send({'type':'show','page':'home'})
@@ -1533,6 +1587,8 @@ class Hub(Gtk.Application):
         result=settings_backend.snapshot()
         result.update(facts=settings_backend.facts(),wallpaper=wallpaper.status(),updates=settings_backend.update_status(),loading=False)
         result.update(startPreferences=self.start_preferences.snapshot(), recentHistoryAllowed=self.recent_history_allowed())
+        tasks = self.extension_settings('task-view-button')
+        result.update(taskViewButton=None if tasks is None else tasks.get_boolean('task-view-button'))
         tray = self.extension_settings('tray-drawer')
         result.update(trayDrawer=None if tray is None else tray.get_boolean('tray-drawer'))
         import app_glass
@@ -1621,6 +1677,7 @@ class Hub(Gtk.Application):
                 self.start.update()
             self.settings_generation += 1
             self.search_action(self.start,dict(action='search-cancel'))
+            if operation in ('add','remove','reset','wholeHome','documentContents'):self.refresh_index(documents=True)
             self.refresh_recent_documents(invalidate=True)
             self.settings_data.update(startPreferences=self.start_preferences.snapshot(),recentHistoryAllowed=self.recent_history_allowed())
             self.update_settings_surface()
@@ -1643,6 +1700,10 @@ class Hub(Gtk.Application):
             import taskbar_size
             taskbar_size.save(message.get('value'))
             self.settings_data['taskbarIconSize']=taskbar_size.current();self.update_settings_surface()
+        elif action=='settings-task-view-button':
+            tasks=self.extension_settings('task-view-button')
+            if tasks is not None:tasks.set_boolean('task-view-button',bool(message.get('value')));Gio.Settings.sync()
+            self.update_settings_surface()
         elif action=='settings-tray-drawer':
             tray=self.extension_settings('tray-drawer')
             if tray is not None:tray.set_boolean('tray-drawer',bool(message.get('value')));Gio.Settings.sync()
@@ -1775,7 +1836,12 @@ class Hub(Gtk.Application):
             if surface.preview_current == request and surface.location == request['location']:
                 surface.send({'type':'file-preview','id':request['id'],'result':result})
             if surface.preview_waiting:self.start_preview(surface)
-        self.background(lambda:file_preview.read(request['path']),done,
+        def read():
+            # Selecting a search result must not download an online-only cloud file.
+            if request.get('online') and not file_thumbnails.locally_available(request['path']):
+                return file_preview.unavailable('This file is stored online. Open it to download it.')
+            return file_preview.read(request['path'])
+        self.background(read,done,
                         lambda _:done(file_preview.unavailable('This file could not be previewed.')))
 
     def search_action(self,surface,message):
@@ -1787,7 +1853,9 @@ class Hub(Gtk.Application):
             if action=='search-cancel':return
             query=message.get('query','')
             if not isinstance(query,str):raise ValueError('Enter a search query.')
-            surface.search_waiting=dict(id=message.get('id'),query=query[:160])
+            surface.search_waiting=dict(id=message.get('id'),query=query[:160],skip=message.get('skipFiles') is True,
+                filters=dict(category=message.get('category'),ext=message.get('ext'),modified=message.get('modified') or 'any',
+                             sort=message.get('sort') or 'best',exact=message.get('exact') is True))
             if not getattr(surface,'search_busy',False):self.start_search(surface)
         elif action=='search-preview-cancel':
             surface.preview_current=surface.preview_waiting=None
@@ -1801,7 +1869,10 @@ class Hub(Gtk.Application):
                                 lambda result:surface.send(dict(type='app-details',key=item['key'],details=result)),
                                 lambda _:surface.send(dict(type='app-details',key=item['key'],details={})))
             elif action=='search-preview' and item['kind']=='file':
-                self.preview_file(surface,dict(path=item['path'],id=message.get('id'),location=surface.location))
+                self.preview_file(surface,dict(path=item['path'],id=message.get('id'),location=surface.location,online=item.get('online')))
+            elif action=='search-copy-path' and item.get('path'):
+                Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(item['path'],-1)
+                surface.send(dict(type='notice',message='Path copied'))
             elif action in ('search-open','search-location'):
                 if item['kind']=='app':self.launch(item['id'])
                 elif item['kind']=='setting':self.open_settings(item['id'])
@@ -1811,7 +1882,7 @@ class Hub(Gtk.Application):
                     if action=='search-location':self.open_explorer(str(path.parent))
                     elif path.is_dir():self.open_explorer(str(path))
                     else:Gio.AppInfo.launch_default_for_uri(path.as_uri(),launch_context())
-                    self.start.hide()
+                surface.hide()
             else:raise ValueError('Unknown search action.')
 
     def start_search(self,surface):
@@ -1819,20 +1890,34 @@ class Hub(Gtk.Application):
         if not request:return
         surface.search_busy=True;cancel=threading.Event();surface.search_cancel=cancel
         apps=[self.app_info(ident) for ident in self.apps]
-        preferences=self.start_preferences.snapshot()
-        roots=preferences['roots']
-        immediate=unified_search.search(request['query'],apps,[],cancel)
+        preferences=self.start_preferences.snapshot();roots=self.start_preferences.search_roots()
+        query,options=request['query'],request.get('filters',{})
+        immediate=unified_search.search(query,apps,[],cancel)
         immediate['scope']=roots
         surface.search_results={item['key']:item for item in immediate['results']}
-        surface.send(dict(type='search-results',id=request['id'],searching=True,**immediate))
+        if query.strip():surface.send(dict(type='search-results',id=request['id'],searching=True,**immediate))
+        def find():
+            if request.get('skip'):return immediate
+            recent=not query.strip() and not options.get('category') and not options.get('ext')
+            if recent and (getattr(self,'profile_private',False) or not preferences['recentDocuments'] or not self.recent_history_allowed()):return immediate
+            try:
+                found=smart_search.search(query,cancel,exclusions=preferences['exclusions'],recent=recent,**options)
+            except (sqlite3.Error,OSError):
+                # The first index is still being written: look through the folders directly.
+                found=unified_search.search(query,[],roots,cancel,exclusions=preferences['exclusions'])
+                found['results']=[r for r in found['results'] if r['kind'] in ('file','folder')]
+                found['ready']=False
+            return dict(found,results=immediate['results']+found['results'],scope=roots,indexing=not found.pop('ready',True))
         def done(result):
             surface.search_busy=False
             if not cancel.is_set():
                 surface.search_results={item['key']:item for item in result['results']}
+                # The previous results stay on screen until these arrive, and may still be loading pictures.
+                surface.pictures=[{r['path']:[r.get('modified'),r.get('size')] for r in result['results'] if r.get('path')},
+                                  *getattr(surface,'pictures',[])[:1]]
                 surface.send(dict(type='search-results',id=request['id'],**result))
             if surface.search_waiting:self.start_search(surface)
-        self.background(lambda:unified_search.search(request['query'],apps,roots,cancel,exclusions=preferences['exclusions']),done,
-                        lambda error:done(dict(results=[],limited=False,scope=roots,error=error)))
+        self.background(find,done,lambda error:done(dict(results=[],limited=False,scope=roots,error=error)))
 
     def start_transfer(self,surface,paths,destination,cut):
         if getattr(surface,'transfer',None) and surface.transfer.active:

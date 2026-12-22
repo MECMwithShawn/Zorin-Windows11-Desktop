@@ -1,6 +1,7 @@
-"""Low-priority user service for the Pictures and OneDrive thumbnail libraries."""
+"""Low-priority user service that prepares thumbnails before Explorer and Search need them."""
 import argparse
 import fcntl
+from itertools import chain
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,9 @@ import threading
 import time
 
 from file_thumbnails import DiskCache, EXTENSIONS, BYTE_LIMIT, locally_available
+
+
+RECENT = 12000  # Well inside the cache's own limit, so nothing is prepared twice.
 
 
 def unsafe_mounts():
@@ -70,9 +74,32 @@ def photos(roots, stopped):
                     continue
 
 
-def warm(roots, disk, stopped, include_online=False, report=lambda _: None):
+def indexed(stopped, limit=RECENT):
+    """The newest photos and PDFs anywhere in the search folders, except in programming projects."""
+    import sqlite3
+    from file_index import connect
+    blocked = unsafe_mounts()
+    try:
+        connection = connect(readonly=True)
+        try:
+            marks = ','.join('?' * len(EXTENSIONS))
+            rows = connection.execute(f'''SELECT d.path,f.name FROM files f JOIN dirs d ON d.id=f.dir WHERE f.project=0 AND f.kind!=1
+                AND f.ext IN ({marks}) ORDER BY f.mtime DESC LIMIT ?''', (*(e[1:] for e in EXTENSIONS), limit)).fetchall()
+        finally:
+            connection.close()
+    except (sqlite3.Error, OSError):
+        return  # No index yet; the next run finds one.
+    for directory, name in rows:
+        if stopped.is_set():
+            return
+        path = Path(directory)/name
+        if not beneath(path, blocked):
+            yield path
+
+
+def warm(roots, disk, stopped, include_online=False, report=lambda _: None, more=()):
     counts = dict(examined=0, cached=0, created=0, unavailable=0, onlineSkipped=0)
-    for path in photos(roots, stopped):
+    for path in chain(photos(roots, stopped), more):
         counts['examined'] += 1
         try:
             info = path.stat()
@@ -161,7 +188,8 @@ def main():
             temp.chmod(0o600)
             temp.replace(status)
         report(dict(running=True, examined=0, updated=time.time()))
-        result = warm(args.root or library_roots(), disk, stopped, args.include_online or include_online, report)
+        result = warm(args.root or library_roots(), disk, stopped, args.include_online or include_online, report,
+                      more=() if args.root else indexed(stopped))
         print(json.dumps(result), flush=True)
 
 

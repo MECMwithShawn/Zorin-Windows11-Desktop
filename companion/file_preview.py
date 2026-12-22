@@ -15,6 +15,7 @@ IMAGES = {'.png','.jpg','.jpeg','.webp','.gif','.bmp','.heic','.heif'}
 TEXT_LIMIT = 1024 * 1024
 IMAGE_LIMIT = 10 * 1024 * 1024
 PIXEL_LIMIT = 25_000_000
+DOCUMENT_LIMIT = 40 * 1024 * 1024
 PAIR_SCAN_LIMIT = 30_000
 ORIGINAL_FORMATS = ('.heic', '.heif', '.jpg', '.jpeg', '.png')
 
@@ -49,11 +50,43 @@ def apple_original(sidecar):
     return result
 
 
+OFFICE = ('docx', 'docm', 'xlsx', 'xlsm', 'pptx', 'odt', 'ods', 'odp')
+
+
+def document(p, nofollow=False):
+    """The first page of a PDF, or the words of an Office file. Nothing in the file is run."""
+    fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK | (os.O_NOFOLLOW if nofollow else 0))
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            return unavailable('Only regular files can be previewed.')
+        if info.st_size > DOCUMENT_LIMIT:
+            return unavailable(f'Preview is limited to {DOCUMENT_LIMIT // 1024 // 1024} MB files.')
+        if p.suffix.lower() == '.pdf':
+            try:
+                picture = subprocess.run(['pdftoppm', '-png', '-f', '1', '-l', '1', '-scale-to', '1024', '-'],
+                                         stdin=stream, capture_output=True).stdout
+            except FileNotFoundError:
+                picture = b''
+            if not picture.startswith(b'\x89PNG') or len(picture) > IMAGE_LIMIT:
+                return unavailable('No preview available for this PDF. It may need a password.')
+            width, height = (int.from_bytes(picture[i:i+4], 'big') for i in (16, 20))
+            return {'kind':'image','image':'data:image/png;base64,'+base64.b64encode(picture).decode(),
+                    'width':width,'height':height,'note':'First page'}
+    from file_index import document_text
+    text = ' '.join(document_text(str(p), p.suffix.lower()[1:]).split())
+    if not text:
+        return unavailable('This file has no text to preview.')
+    return {'kind':'text','text':text[:8000],'truncated':len(text)>8000}
+
+
 def generate(path, nofollow=False):
     p = Path(path)
     if p.suffix.lower() == '.aae':
         return apple_original(p)
     image = p.suffix.lower() in IMAGES
+    if p.suffix.lower() == '.pdf' or p.suffix.lower()[1:] in OFFICE:
+        return document(p, nofollow)
     if not image and p.suffix.lower() not in TEXT:
         return unavailable('No preview available for this file type.')
     # O_NONBLOCK prevents special files such as FIFOs from hanging on open.

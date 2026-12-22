@@ -153,7 +153,7 @@ def eligible(row):
     return (row.get('type') == 0 and row.get('resizable') and row.get('id') is not None
             and row.get('pid', 0) > 0 and len(row.get('rect', ())) == 4 and min(row['rect'][2:]) > 0
             and not any(row.get(k) for k in ('maximized', 'fullscreen', 'sticky', 'skip', 'minimized'))
-            and row.get('title') not in ('Zorin 11 Start', 'Quick settings', 'Notifications and calendar',
+            and row.get('title') not in ('Zorin 11 Start', 'Zorin 11 Search', 'Quick settings', 'Notifications and calendar',
                                          'Task view', 'Snap layouts', 'Window switcher'))
 
 

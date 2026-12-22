@@ -1,8 +1,10 @@
+import os
 from pathlib import Path
 import tempfile
 import threading
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 import unified_search
 from start_preferences import Preferences
 
@@ -10,6 +12,8 @@ from start_preferences import Preferences
 class SearchTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)
+        # Without an index, search looks through the folders directly.
+        cache=patch.dict(os.environ,XDG_CACHE_HOME=str(self.root/'.cache'));cache.start();self.addCleanup(cache.stop)
         self.apps=[dict(id='editor.desktop',name='Notes',description='Text editor',icon='notes.svg')]
 
     def search(self,query,**kwargs):

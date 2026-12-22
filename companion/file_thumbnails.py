@@ -16,7 +16,7 @@ import tempfile
 import time
 from urllib.parse import parse_qs, unquote
 
-EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff', '.heic', '.heif'}
+EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tif', '.tiff', '.heic', '.heif', '.pdf'}
 BYTE_LIMIT = 32 * 1024 * 1024
 PIXEL_LIMIT = 64_000_000
 CACHE_LIMIT = 16 * 1024 * 1024
@@ -151,6 +151,10 @@ def generate(path, version):
     if Path(path).suffix.lower() in ('.heic', '.heif'):
         from heif_images import png
         return png(content, 256, PIXEL_LIMIT)[0]
+    if Path(path).suffix.lower() == '.pdf':
+        result = subprocess.run(['pdftoppm', '-png', '-f', '1', '-l', '1', '-scale-to', '256', '-'],
+                                input=content, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return result.stdout if result.stdout.startswith(b'\x89PNG') else b''
     from PIL import Image, ImageOps
     with Image.open(io.BytesIO(content)) as source:
         if source.format not in ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF'):
@@ -205,7 +209,7 @@ class Service:
         self.running = 0
         self.background_running = 0
 
-    def request(self, request, path, version, valid):
+    def request(self, request, path, version, valid, download=True):
         if self.closed or not valid():
             finish(request)
             return
@@ -222,7 +226,7 @@ class Service:
             finish(request)
             return
         self.jobs[key] = dict(path=path, version=version, waiters=[(request, valid)],
-                              valid=lambda: False, started=False, background=False)
+                              valid=lambda: False, started=False, background=False, download=download)
         self.pump()
 
     def prefetch(self, owner, entries, valid):
@@ -273,7 +277,8 @@ class Service:
             def alive(job=job):
                 return not self.closed and (job['valid']() or any(v() for _, v in job['waiters']))
 
-            future = self.pool.submit(self.disk.load, job['path'], job['version'], alive, job['background'])
+            future = self.pool.submit(self.disk.load, job['path'], job['version'], alive,
+                                      job['background'] or not job.get('download', True))
             future.add_done_callback(lambda result, key=key, job=job: GLib.idle_add(self.deliver, key, job, result))
 
     def deliver(self, key, job, future):
@@ -335,7 +340,7 @@ def prefetch(hub, surface):
 
 
 def serve(hub, request, uri):
-    """Only the requesting Explorer's currently listed files are eligible."""
+    """Only files the requesting Explorer or Search window currently lists are eligible."""
     path = unquote(uri.path.lstrip('/'))
     try:
         version = json.loads(parse_qs(uri.query)['v'][0])
@@ -343,11 +348,20 @@ def serve(hub, request, uri):
         finish(request)
         return
     surface = next((s for s in hub.surfaces.values()
-                    if s.mode == 'explorer' and s.web == request.get_web_view()), None)
+                    if s.mode in ('explorer', 'search') and s.web == request.get_web_view()), None)
     if surface is None or Path(path).suffix.lower() not in EXTENSIONS:
         finish(request)
         return
     location = surface.location
+    if surface.mode == 'search':
+        def listed():
+            return (surface in hub.surfaces.values()
+                    and any(shown.get(path) == version for shown in getattr(surface, 'pictures', [])))
+        if listed():
+            service(hub).request(request, path, version, listed, download=False)
+        else:
+            finish(request)
+        return
 
     def valid():
         return (hub.surfaces.get(str(id(surface))) is surface and surface.location == location

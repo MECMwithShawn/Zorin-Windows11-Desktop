@@ -96,7 +96,7 @@ const {pathToFileURL} = require('node:url');
     await show('home');
     await page.evaluate(()=>window.receive({type:'state',data:{...window.desktopState,
       navigation:{favorites:['reliability'],recent:['display','tools']},
-      desktopGlass:true,glass:{installed:true,enabled:true},trayDrawer:true,taskbarDisplays:{all:true}}}));
+      desktopGlass:true,glass:{installed:true,enabled:true},trayDrawer:true,taskViewButton:true,taskbarDisplays:{all:true}}}));
     await button('Clear recent').click();
     assert.equal(await page.evaluate(()=>window.actions.filter(m=>m.action==='settings-navigation').at(-1).operation),'clear');
     await page.locator('.settings-shortcuts').getByText('Reliability Monitor').click();
@@ -120,6 +120,9 @@ const {pathToFileURL} = require('node:url');
       await show('personalization');
       for(const label of ['Window glass','Desktop glass','Tuck away tray icons','Show my taskbar on all displays'])
         await page.getByRole('switch',{name:label,exact:true}).waitFor();
+      await show('taskbar');
+      await page.getByRole('switch',{name:'Task View button',exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.actions.filter(m=>m.action==='settings-task-view-button').at(-1).value),false);
       await show('desktop-about'); await page.getByText('Installed parts').waitFor();
     }
     await page.evaluate(() => window.receive({type:'state',data:{mode:'explorer',path:'/tmp',
