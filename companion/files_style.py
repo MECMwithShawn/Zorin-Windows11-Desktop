@@ -39,11 +39,15 @@ def sync(enabled, path=CSS):
     if path.is_symlink():
         return False
     before = path.read_text() if path.exists() else ''
-    after = css(before, enabled)
+    return replace(path, before, css(before, enabled))
+
+
+def replace(path, before, after):
+    """Write atomically; an empty stylesheet is removed."""
     if after == before:
         return False
     if not after.strip():
-        path.unlink()
+        path.unlink(missing_ok=True)
         return True
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix='.zorin11-')
@@ -62,6 +66,7 @@ def follow(widget):
     """Track the desktop finish switch and GNOME high contrast."""
     from ax_surface import desktop_state, watch
     from gi.repository import Gio
+    import window_style
     interface = Gio.Settings.new('org.gnome.desktop.interface')
 
     plain = True
@@ -75,6 +80,7 @@ def follow(widget):
         dark = interface.get_string('color-scheme') == 'prefer-dark'
         try:
             sync(dark and bool(desktop_state(plain)))
+            window_style.sync(window_style.wanted(), CSS.parent.parent/'gtk-3.0/gtk.css')
         except (OSError, ValueError) as error:
             print('Files appearance:', error, flush=True)
 

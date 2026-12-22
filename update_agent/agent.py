@@ -308,6 +308,8 @@ class App(Gtk.Application):
         config=dict(mode=self.mode.get_active_id(),scope=self.scope.get_active_id(),day=self.day.get_active_id(),hour=self.hour.get_value_as_int(),minute=self.minute.get_value_as_int(),paused_until=old['paused_until'] if pause_days is None else int(time.time())+pause_days*86400 if pause_days else 0)
         try: scheduler.validate(config)
         except ValueError as e: self.message(str(e)); return
+        if config['mode'] in ('daily','weekly') and not scheduler.hooks_ready():
+            self.message('Scheduled updates need desktop backups first. See "Automatic backups before APT updates" in the README, then try again. Nothing was changed.'); return
         self.saving=True; self.apply.set_sensitive(False); self.message('Authenticate to save the system update policy…')
         def save():
             if not scheduler.HELPER.exists() or scheduler.HELPER.read_bytes() != (ROOT/'system.py').read_bytes():

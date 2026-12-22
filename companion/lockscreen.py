@@ -26,7 +26,8 @@ def settings():
     return Gio.Settings.new_full(schema, None, None)
 
 def defaults():
-    return dict(source='spotlight', daily=True, enabled=True, showCredit=True, dimming=14,
+    # Online photos start only after Spotlight or Bing is chosen in Settings.
+    return dict(source='zorin', daily=True, enabled=True, showCredit=True, dimming=14,
                 path='/usr/share/backgrounds/Zorin.jpg', title='Included wallpaper', credit='', revision='', lastDay='', error='')
 
 def load():

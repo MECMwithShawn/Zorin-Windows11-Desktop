@@ -18,8 +18,28 @@ def apply(home, source, setting, file):
     setting('xsettings', '/Gtk/DecorationLayout', dbus.String('menu:minimize,maximize,close'))
 
 
-def css(content, source):
+def wanted():
+    """The dark finish belongs to dark mode only; Light and High Contrast keep the theme's own look."""
+    from gi.repository import Gio
+    return (Gio.Settings.new('org.gnome.desktop.interface').get_string('color-scheme') == 'prefer-dark'
+            and not Gio.Settings.new('org.gnome.desktop.a11y.interface').get_boolean('high-contrast'))
+
+
+def sync(enabled, path, source=Path(__file__).parent):
+    """Apps read this file when they start, so open windows keep their look until reopened."""
+    import files_style
+    if path.is_symlink():
+        return False
+    before = path.read_text() if path.exists() else ''
+    if not enabled and 'BEGIN Windows 11 captions' not in before:
+        return False
+    return files_style.replace(path, before, css(before, source, enabled))
+
+
+def css(content, source, enabled=True):
     content = re.sub(r'/\* BEGIN Windows 11 captions \*/.*?/\* END Windows 11 captions \*/\n?', '', content, flags=re.S)
+    if not enabled:
+        return content
     controls = source/'window-theme/controls'
     # Upgrade builds CSS before copying the new runtime to its destination.
     native = Path(__file__).with_name('native-controls.css').read_text()

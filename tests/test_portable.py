@@ -3,6 +3,7 @@ import io
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -58,7 +59,8 @@ class PortableTests(unittest.TestCase):
 
     def test_terminal_keeps_argument_boundaries(self):
         args=['/bin/bash','-c','printf "%s" "hello there"']
-        self.assertEqual(command(args,Path('/home/a b')),
+        with patch.object(Path,'exists',return_value=True):argv=command(args,Path('/home/a b'))
+        self.assertEqual(argv,
                          ['/home/a b/.local/bin/wezterm','start','--',*args])
 
 

@@ -21,14 +21,14 @@ UUID='zorin11@zorin-os-fixes'
 
 
 def until(fn,seconds=15):
-    deadline=time.monotonic()+seconds
+    deadline=time.monotonic()+seconds;error=None
     while time.monotonic()<deadline:
         try:
             value=fn()
             if value:return value
-        except Exception:pass
+        except Exception as failure:error=failure
         time.sleep(.1)
-    raise AssertionError('Timed out waiting for the test session')
+    raise AssertionError('Timed out waiting for the test session') from error
 
 
 def systemd_fixture():

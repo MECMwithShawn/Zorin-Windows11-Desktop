@@ -168,15 +168,33 @@ def desktop_revision():
     return b''
 
 
-def install():
+def review_links(sources):
+    for target in sorted(sources):
+        if target.is_symlink():
+            raise RuntimeError(f'Review the symbolic link before installing: {target}')
+
+
+def prepare():
+    """Do the slow and fallible work before anything on the desktop changes."""
+    import snipping_install
+    import heif_install
+    runtime, extension = runtime_sources()
+    review_links({**runtime, **extension})
+    binary = snipping_install.build()
+    heif_install.ensure(DEST/'heif-runtime')
+    return binary
+
+
+def install(snipping_binary=None, upgrading=None):
+    if upgrading is None:
+        upgrading = gnome_setup.BACKUP.exists()
+    if snipping_binary is None:
+        snipping_binary = prepare()
     import snipping_install
     import desktop_menu_install
     import motion_install
     import update_agent_install
     import lockscreen_install
-    import heif_install
-    snipping_binary=snipping_install.build()
-    heif_install.ensure(DEST/'heif-runtime')
     runtime, extension_files = runtime_sources()
     preview_runtime(runtime, extension_files, backup=True)
     for path, source in runtime.items():
@@ -228,6 +246,8 @@ def install():
     mimeapps=HOME/'.config/zorin-mimeapps.list'
     files[mimeapps]=folder_defaults(mimeapps.read_text() if mimeapps.exists() else '')
     files[HOME/'.config/autostart/zorin11-desktop.desktop']=desktop('Windows 11 Desktop','--background',str(DEST/'start.svg'))+b'X-GNOME-Autostart-Delay=5\n'
+    files[HOME/'.config/autostart/zorin11-guard.desktop']=(f'[Desktop Entry]\nType=Application\nName=Windows 11 Desktop check\nComment=Restore native shortcuts if the desktop extension did not load\n'
+        f'Exec=/usr/bin/python3 "{DEST / "desktop_guard.py"}"\nIcon=preferences-system\nTerminal=false\nNoDisplay=true\nOnlyShowIn=GNOME;\n').encode()
     if (HOME/'.local/bin/wezterm').exists():
         for name,ident,extra,icon in [('Terminal','terminal','','utilities-terminal'),('PowerShell','powershell',f' "{HOME / ".local/bin/pwsh"}" -NoLogo','zorin11-powershell')]:
             files[apps/f'zorin11-{ident}.desktop']=(f'[Desktop Entry]\nType=Application\nName={name}\nExec=/usr/bin/python3 "{DEST / "terminal.py"}"{extra}\nIcon={icon}\nTerminal=false\nCategories=System;TerminalEmulator;\nStartupWMClass=org.wezfurlong.wezterm\n').encode()
@@ -242,7 +262,7 @@ def install():
     files.update(task_manager.app_entries(apps))
     import window_style
     css=HOME/'.config/gtk-3.0/gtk.css'
-    files[css]=window_style.css(css.read_text() if css.exists() else '',DEST).encode()
+    files[css]=window_style.css(css.read_text() if css.exists() else '',DEST,window_style.wanted()).encode()
     import audio_effects
     files[DEST/'audio-presets.json']=json.dumps(audio_effects.PRESETS).encode()
     files[HOME/'.config/systemd/user'/audio_effects.UNIT]=audio_effects.unit(DEST).encode()
@@ -253,9 +273,11 @@ def install():
                   for name,text in thumbnail_cache.units(DEST).items()})
     write_files(files)
     motion_install.compile_schema()
-    motion_install.configure()
+    # Extensions switched off by hand stay off after an update.
+    off=set(gnome_setup.bindings()[0].Settings.new('org.gnome.shell').get_strv('disabled-extensions')) if upgrading else set()
+    motion_install.configure(enable=motion_install.UUID not in off)
     lockscreen_install.compile_schema()
-    lockscreen_install.configure()
+    lockscreen_install.configure(enable=lockscreen_install.UUID not in off)
     snipping_install.BINARY.chmod(0o755)
     snipping_install.shortcut()
     snipping_install.record_shortcut()
@@ -271,16 +293,22 @@ def install():
     subprocess.run(['update-desktop-database',str(apps)],check=True)
     Gio,GLib=gnome_setup.bindings()
     shell=Gio.Settings.new('org.gnome.shell')
-    # Leave app transparency off if it was turned off in Extensions.
-    glass=[u for u in ['zorin11-glass@zorin-os-fixes'] if u not in shell.get_strv('disabled-extensions')]
-    changes={'org.gnome.shell':{'enabled-extensions':list(dict.fromkeys(shell.get_strv('enabled-extensions')+glass+[UUID,'zorin11-audio@zorin-os-fixes','zorin-window-move-effect@zorinos.com'])),
-                             'favorite-apps':explorer_favorites(shell.get_strv('favorite-apps')),
-                             'disabled-extensions':[x for x in shell.get_strv('disabled-extensions') if x not in (UUID,'zorin11-audio@zorin-os-fixes','zorin-window-move-effect@zorinos.com')]},
+    extras=[u for u in ('zorin11-glass@zorin-os-fixes','zorin11-audio@zorin-os-fixes','zorin-window-move-effect@zorinos.com') if u not in off]
+    wanted=[*extras,UUID]
+    favorites=shell.get_strv('favorite-apps')
+    changes={'org.gnome.shell':{'enabled-extensions':list(dict.fromkeys(shell.get_strv('enabled-extensions')+wanted)),
+                             'favorite-apps':favorites if upgrading else explorer_favorites(favorites),
+                             'disabled-extensions':[x for x in shell.get_strv('disabled-extensions') if x not in wanted]},
              'org.gnome.mutter':{'dynamic-workspaces':False},
              # Mutter handles this directly for native Wayland and XWayland windows.
              'org.gnome.desktop.wm.keybindings':{'always-on-top':['<Super><Control>t']}}
-    gnome_setup.install(gnome_setup.plan(changes))
-    if not desktop_menu_install.activate():
+    always={'enabled-extensions','favorite-apps','disabled-extensions'}
+    records=gnome_setup.plan(changes)
+    kept=gnome_setup.keep_choices(records)
+    gnome_setup.install([r for r in records if r['key'] in always or r in kept])
+    if desktop_menu_install.UUID in off:
+        pass
+    elif not desktop_menu_install.activate():
         print('Desktop menu installed; it will activate at the next sign-in.')
     # Journal shortcut recovery now, but let the extension take ownership only
     # when it loads. Existing shortcuts keep working before the first logout.
@@ -334,6 +362,11 @@ def restore():
     wallpaper.restore()
     import files_style
     files_style.sync(False)
+    import window_style
+    css=HOME/'.config/gtk-3.0/gtk.css'
+    recorded={r['path']:r['after'] for r in json.loads(FILES.read_text())}.get(str(css)) if FILES.exists() else None
+    # Edited since the install: remove only our block and keep the rest.
+    if recorded and css.exists() and css.read_bytes()!=base64.b64decode(recorded):window_style.sync(False,css)
     import taskbar_size
     taskbar_size.restore()
     import task_manager

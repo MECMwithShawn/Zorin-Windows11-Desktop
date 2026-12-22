@@ -158,8 +158,22 @@ def recover(files, enabled, active, activation_attempted):
         raise RuntimeError(', '.join(errors))
 
 
+POLICY_TEXT = b'// Axentra owns scheduling; return to System managed to restore Zorin policy.\nAPT::Periodic::Unattended-Upgrade "0";\n'
+HOOKS_MISSING = "Desktop backup hooks are missing, so scheduled installs are off and Zorin's own automatic updates are back on."
+
+
+def hooks_ready():
+    try:
+        return 'axentra-desktop-update-guard before' in HOOK.read_text()
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def configure(config):
     config = validate(config)
+    if config['mode'] in ('daily', 'weekly') and not hooks_ready():
+        # run() refuses without the hooks, so never switch Zorin's own updates off for it.
+        raise RuntimeError('Set up desktop backups before updates first. Your update settings were not changed.')
     STATE.mkdir(parents=True, exist_ok=True)
     with (STATE/'lock').open('a') as lock:
         try:
@@ -176,7 +190,7 @@ def configure(config):
             if config['mode'] == 'system':
                 POLICY.unlink(missing_ok=True)
             else:
-                atomic(POLICY, b'// Axentra owns scheduling; return to System managed to restore Zorin policy.\nAPT::Periodic::Unattended-Upgrade "0";\n')
+                atomic(POLICY, POLICY_TEXT)
             for name, content in units(config).items():
                 atomic(UNITS/name, content.encode())
             control('daemon-reload')
@@ -253,9 +267,13 @@ def run():
         power = subprocess.run(['/usr/sbin/on_ac_power'], env=ENV) if Path('/usr/sbin/on_ac_power').exists() else None
         reason = skip_reason(config, time.time(), metered, power is None or power.returncode != 0)
         if reason: status('deferred', reason); return
-        if not HOOK.exists() or 'axentra-desktop-update-guard before' not in HOOK.read_text():
-            status('failed', 'Desktop backup hooks are missing; automatic installation was blocked.')
-            raise RuntimeError('Install the desktop backup hooks first')
+        if not hooks_ready():
+            # Hand security updates back to Zorin, and report it once instead of every half hour.
+            POLICY.unlink(missing_ok=True)
+            failed = [row for row in history if row['state'] in ('failed', 'completed')]
+            if not failed or failed[-1]['message'] != HOOKS_MISSING: status('failed', HOOKS_MISSING)
+            return
+        if not POLICY.exists(): atomic(POLICY, POLICY_TEXT)
         status('running', 'Refreshing package lists', scope=config['scope'])
         with LOG.open('a') as log:
             refresh = subprocess.run(['/usr/bin/apt-get', '-o', 'APT::Update::Error-Mode=any', '-o', 'Acquire::Retries=2', '-o', 'Acquire::http::Timeout=30', '-o', 'Acquire::https::Timeout=30', 'update'], env=ENV, stdout=log, stderr=subprocess.STDOUT, timeout=1800)

@@ -80,7 +80,9 @@ If your assistant only chats and cannot run commands, follow the steps above you
 
 - **System packages:** `install-system-deps.sh` installs packages from Zorin's software sources, adds Flathub and installs Mission Center.
 - **Your account:** the desktop extensions, the Start, Explorer and Settings companion, icons, fonts and tools go into your home folder. Taskbar, theme and shortcut settings are changed, with the old values saved in `~/.config/zorin11-gnome/`.
-- **Not changed:** your documents, wallpaper, sign-in screen and passwords. Other accounts on the computer keep their own desktop.
+- **Lock screen:** it gets a Windows 11 look with the wallpaper that came with Zorin. Unlocking still uses your normal password. Daily Spotlight or Bing photos start only if you choose them in **Lock screen settings**.
+- **Running in the background:** the desktop companion, an update checker that notifies you about system updates but installs nothing, a low-priority job that prepares photo thumbnails, and a small sign-out cleanup. You can turn off the update checker in **Settings → Software Update**.
+- **Not changed:** your documents, desktop wallpaper, sign-in screen and passwords. Other accounts on the computer keep their own desktop.
 
 Hardware monitoring, scheduled updates, security-key sign-in and snapshots before updates are optional extras with their own setup. They stay off until you set them up.
 
@@ -98,7 +100,7 @@ python3 setup.py preview
 python3 setup.py install
 ```
 
-`preview` lists the installed files that will be replaced. If you edited any of them, copies are kept in `~/.local/state/zorin11-gnome/upgrades/`. Your Start pins, Desktop Groups and saved layouts are kept. Sign out and back in afterwards.
+`preview` lists the installed files that will be replaced. If you edited any of them, copies are kept in `~/.local/state/zorin11-gnome/upgrades/`. Your Start pins, Desktop Groups and saved layouts are kept, and so are choices you made after installing, such as light mode, icons, taskbar layout and extensions you turned off. Sign out and back in afterwards.
 
 ## Undo it
 
@@ -122,4 +124,7 @@ python3 ~/.local/share/zorin11-hub/gnome_install.py restore
 | `Enable Zorin Taskbar, Zorin Menu and User Themes…` | Turn those three on in the Extensions app, then run the check again. |
 | `Missing dependencies: …` | Run `./install-system-deps.sh` again and look for a failed package. |
 | Nothing looks different | Sign out and sign back in. Locking the screen is not enough. |
+| `The installation stopped: …` | Read the line under it. It says whether anything on the desktop changed and what to run next. |
+| Start or Alt+Tab opens Zorin's own version | The desktop companion could not start. Run `python3 setup.py install` again, then sign out and back in. |
+| You need to undo it from a text console | Run `python3 ~/.local/share/zorin11-hub/gnome_install.py restore`. |
 | A download fails | Check the connection and run `python3 setup.py install` again. It is safe to repeat. |

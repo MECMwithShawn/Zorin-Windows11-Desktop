@@ -11,6 +11,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote, urlparse, parse_qs
 
+import native_fallback
+if __name__ == '__main__':
+    native_fallback.arm(sys.argv[1:])
+
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
@@ -1999,6 +2003,10 @@ if __name__ == '__main__':
             try:call('snapshot');break
             except Exception:
                 if time.monotonic()>=deadline:
+                    # Folders and Settings must still open without the extension.
+                    native_fallback.run(sys.argv[1:])
                     raise SystemExit('The Windows 11 desktop extension is not loaded. Sign out and sign back in, and enable Windows 11 Desktop Companion in Extensions.')
                 time.sleep(.2)
-    raise SystemExit(Hub().run(sys.argv))
+    hub = Hub()
+    native_fallback.disarm()
+    raise SystemExit(hub.run(sys.argv))

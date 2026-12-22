@@ -36,6 +36,24 @@ const TASKBAR_MENU = 'file:///usr/share/gnome-shell/extensions/zorin-taskbar@zor
 
 export default class Zorin11 extends Extension {
     enable() {
+        try {
+            this._start();
+        } catch (error) {
+            // Hand every shortcut and menu back before GNOME reports the error.
+            this.disable();
+            throw error;
+        }
+    }
+    _part(name, create) {
+        // One broken feature must not take the Start menu and shortcuts with it.
+        try {
+            return create();
+        } catch (error) {
+            console.error(`Windows 11 desktop: ${name} is off:`, error);
+            return null;
+        }
+    }
+    _start() {
         this._signals=[]; this._buttons=[]; this._hidden=new Map();
         this._mappedWindows=new WeakSet(this._windows());
         this._settings=this.getSettings();
@@ -58,9 +76,10 @@ export default class Zorin11 extends Extension {
         this._bridge=Gio.DBusExportedObject.wrapJSObject(XML,this);
         this._bridge.export(Gio.DBus.session,'/local/zorin11/Gnome');
         this._owner=Gio.bus_own_name_on_connection(Gio.DBus.session,'local.zorin11.Gnome',Gio.BusNameOwnerFlags.NONE,null,null);
-        for (const key of Object.keys(ACTIONS)) Main.wm.addKeybinding(key,this._settings,REPEATS.has(key)?Meta.KeyBindingFlags.NONE:Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,Shell.ActionMode.NORMAL,()=>this._launch(key));
+        this._nativeKeys=false;this._nativeNotice=false;
+        for (const key of Object.keys(ACTIONS)) this._bindKey(key);
         this._injections=new InjectionManager();
-        this._menu=null;this._dateMenus=new WeakSet();this._sizedPanels=new Set();
+        this._menu=null;this._dateMenus=new WeakSet();this._nativeDateMenus=new WeakMap();this._dateMenu=null;this._sizedPanels=new Set();
         this._connect(Main.extensionManager,'extension-state-changed',(_,extension)=>{
             if(extension.uuid==='zorin-menu@zorinos.com')this._syncMenu();
             if(extension.uuid==='zorin-taskbar@zorinos.com')this._watchTaskbar();
@@ -76,15 +95,15 @@ export default class Zorin11 extends Extension {
         this._connect(Main.layoutManager,'monitors-changed',()=>{this._startMonitor=null;this._panels();});
         this._watchTaskbar();
         this._panels();
-        this._axAppearance = new AppearanceOverlay(St.ThemeContext.get_for_stage(global.stage));
-        this._taskbarProgress=new TaskbarProgress();
-        this._taskbarCentering=new TaskbarCentering(this._settings);
-        this._maximizeHover=new MaximizeHover(this._settings);
-        this._snapSuggestions = new SnapSuggestions();
-        this._dragSnapGroups = new DragSnapGroups(() => this._taskbarSnapGroups?.refresh());
-        this._taskbarSnapGroups = new TaskbarSnapGroups(this._dragSnapGroups);
-        this._keyringYubiKey=new KeyringYubiKey();
-        this._trayDrawer=new TrayDrawer(this._settings);
+        this._axAppearance = this._part('appearance', () => new AppearanceOverlay(St.ThemeContext.get_for_stage(global.stage)));
+        this._taskbarProgress = this._part('taskbar progress', () => new TaskbarProgress());
+        this._taskbarCentering = this._part('taskbar centering', () => new TaskbarCentering(this._settings));
+        this._maximizeHover = this._part('maximize hover', () => new MaximizeHover(this._settings));
+        this._snapSuggestions = this._part('snap suggestions', () => new SnapSuggestions());
+        this._dragSnapGroups = this._part('snap groups', () => new DragSnapGroups(() => this._taskbarSnapGroups?.refresh()));
+        this._taskbarSnapGroups = this._dragSnapGroups && this._part('taskbar snap groups', () => new TaskbarSnapGroups(this._dragSnapGroups));
+        this._keyringYubiKey = this._part('keyring prompt', () => new KeyringYubiKey());
+        this._trayDrawer = this._part('tray drawer', () => new TrayDrawer(this._settings));
     }
     _watchTaskbar() {
         // The taskbar can finish loading after this extension, or replace its
@@ -111,6 +130,9 @@ export default class Zorin11 extends Extension {
         }
         this._panels();
     }
+    _bindKey(key) {
+        Main.wm.addKeybinding(key,this._settings,REPEATS.has(key)?Meta.KeyBindingFlags.NONE:Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,Shell.ActionMode.NORMAL,()=>this._launch(key));
+    }
     _connect(object,signal,callback) {const id=object.connect(signal,callback);this._signals.push([object,id]);}
     _launch(action, button = null) {
         const runtime=GLib.getenv('ZORIN11_RUNTIME_DIR') || GLib.build_filenamev([GLib.get_home_dir(),'.local/share/zorin11-hub']);
@@ -131,8 +153,68 @@ export default class Zorin11 extends Extension {
             const area = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(index);
             args.push('--start-area', ...[area.x, area.y, area.width, area.height].map(String));
         }
-        if(action==='terminal')launcher.spawnv(['/usr/bin/python3',GLib.build_filenamev([runtime,'terminal.py'])]);
-        else launcher.spawnv(['/usr/bin/python3',path,...args]);
+        const argv = action === 'terminal' ? [GLib.build_filenamev([runtime,'terminal.py'])] : [path, ...args];
+        const started = GLib.get_monotonic_time();
+        const process = launcher.spawnv(['/usr/bin/python3', ...argv]);
+        process.wait_async(null, (_process, result) => {
+            try { process.wait_finish(result); } catch (e) { return; }
+            if (!this._injections) return;
+            // A running companion answers at once. An early error means nothing opened.
+            if (process.get_successful()) this._useNativeKeys(false);
+            else if (GLib.get_monotonic_time() - started < 10000000) this._openNative(action);
+        });
+    }
+    _useNativeKeys(native) {
+        if (this._nativeKeys === native) return;
+        this._nativeKeys = native;
+        const ours = ['switch-next', 'switch-previous'];
+        if (native) for (const key of ours) Main.wm.removeKeybinding(key);
+        for (const {settings, key, before} of this._bindingChanges) {
+            if (settings.schema_id !== 'org.gnome.desktop.wm.keybindings') continue;
+            if (native) settings.set_value(key, before);
+            else settings.set_strv(key, []);
+        }
+        if (!native) for (const key of ours) this._bindKey(key);
+    }
+    _openNative(action) {
+        // The companion did not start. Use what Zorin already provides instead of doing nothing.
+        console.warn(`Windows 11 desktop: the companion failed; using the native ${action} action`);
+        this._useNativeKeys(true);
+        if (!this._nativeNotice) {
+            this._nativeNotice = true;
+            Main.notify('Windows 11 desktop', "Part of the desktop could not start, so Zorin's own menus are being used.");
+        }
+        const time = global.get_current_time(), workspaces = global.workspace_manager;
+        const current = workspaces.get_active_workspace();
+        const spawn = (...argv) => Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE);
+        try {
+            switch (action) {
+            case 'start': Main.overview.visible ? Main.overview.hide() : Main.overview.showApps(); break;
+            case 'search': Main.overview.show(); Main.overview.focusSearch(); break;
+            case 'tasks': Main.overview.toggle(); break;
+            case 'explorer': spawn('nautilus', '--new-window'); break;
+            case 'settings': spawn('gnome-control-center'); break;
+            case 'terminal': spawn('gnome-terminal'); break;
+            case 'quick': Main.panel.statusArea.quickSettings?.menu.toggle(); break;
+            case 'notifications': {
+                const menu = this._dateMenu ?? Main.panel.statusArea.dateMenu?.menu;
+                this._dateMenu = null;
+                if (menu) (this._nativeDateMenus.get(menu) ?? menu.open).call(menu);
+                break;
+            }
+            case 'switch-next': case 'switch-previous': {
+                const windows = global.display.get_tab_list(Meta.TabList.NORMAL_ALL, current);
+                windows.at(action === 'switch-next' ? 1 : -1)?.activate(time);
+                break;
+            }
+            case 'previous-desktop': current.get_neighbor(Meta.MotionDirection.LEFT).activate(time); break;
+            case 'next-desktop': current.get_neighbor(Meta.MotionDirection.RIGHT).activate(time); break;
+            case 'new-desktop': workspaces.append_new_workspace(true, time); break;
+            case 'close-desktop': if (workspaces.n_workspaces > 1) workspaces.remove_workspace(current, time); break;
+            }
+        } catch (error) {
+            console.error(`Windows 11 desktop: native ${action}:`, error);
+        }
     }
     _hideMenu(button) {
         if(this._hidden.has(button))return;
@@ -272,7 +354,10 @@ export default class Zorin11 extends Extension {
             if(!menu||this._dateMenus.has(menu))continue;
             this._dateMenus.add(menu);
             if(menu.isOpen)menu.close();
-            this._injections.overrideMethod(menu,'open',()=>()=>this._launch('notifications'));
+            this._injections.overrideMethod(menu,'open',original=>{
+                this._nativeDateMenus.set(menu,original);
+                return ()=>{this._dateMenu=menu;this._launch('notifications');};
+            });
         }
     }
     _placeCompanion(win) {
@@ -399,6 +484,9 @@ export default class Zorin11 extends Extension {
         return JSON.stringify(result);
     }
     disable() {
+        // Shortcuts first: they are saved settings, so nothing below may keep them blank.
+        for(const {settings,key,before} of this._bindingChanges || [])if(settings.get_strv(key).length===0)settings.set_value(key,before);
+        this._bindingChanges=[];
         if (this._taskbar) this._taskbar.disconnect(this._panelsCreated);
         this._taskbar = null;
         this._startMonitor = null;
@@ -414,7 +502,7 @@ export default class Zorin11 extends Extension {
         this._taskbarProgress?.destroy();this._taskbarProgress=null;
         this._taskbarCentering?.destroy();this._taskbarCentering=null;
         this._keyringYubiKey?.destroy();this._keyringYubiKey=null;
-        this._injections?.clear();this._injections=null;this._dateMenus=null;
+        this._injections?.clear();this._injections=null;this._dateMenus=null;this._nativeDateMenus=null;this._dateMenu=null;
         this._taskbarExtension=null;this._menuModule=null;
         for (const panel of this._sizedPanels ?? []) {
             panel.disconnectObject(this);
@@ -423,13 +511,11 @@ export default class Zorin11 extends Extension {
         }
         this._sizedPanels=null;
         this._trayDrawer?.destroy();this._trayDrawer=null;
-        for(const {settings,key,before} of this._bindingChanges || [])if(settings.get_strv(key).length===0)settings.set_value(key,before);
-        this._bindingChanges=[];
         for(const key of Object.keys(ACTIONS))Main.wm.removeKeybinding(key);
         for(const [obj,id] of this._signals){try{obj.disconnect(id);}catch(e){}}
         for(const b of this._buttons)b.destroy();
         for(const [actor,{id,destroyed,visible}] of this._hidden){try{actor.disconnect(id);actor.disconnect(destroyed);if(visible)actor.show();}catch(e){}}
-        this._bridge?.unexport();if(this._owner)Gio.bus_unown_name(this._owner);
+        this._bridge?.unexport();this._bridge=null;if(this._owner)Gio.bus_unown_name(this._owner);this._owner=0;
         this._signals=[];this._buttons=[];this._hidden=new Map();
     }
 }

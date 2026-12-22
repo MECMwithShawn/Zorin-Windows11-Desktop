@@ -57,16 +57,18 @@ def context_menu_settings(commands, titles):
     return {'panel-context-menu-commands': [p[0] for p in pairs],
             'panel-context-menu-titles': [p[1] for p in pairs]}
 
-def configure():
+def configure(enable=True):
     import gnome_setup
     from gi.repository import Gio
     shell = Gio.Settings.new('org.gnome.shell')
     taskbar = Gio.Settings.new('org.gnome.shell.extensions.zorin-taskbar')
     menu = context_menu_settings(taskbar.get_strv('panel-context-menu-commands'), taskbar.get_strv('panel-context-menu-titles'))
-    gnome_setup.install(gnome_setup.plan({'org.gnome.shell': {
-        'enabled-extensions': list(dict.fromkeys(shell.get_strv('enabled-extensions') + [UUID])),
-        'disabled-extensions': [x for x in shell.get_strv('disabled-extensions') if x != UUID],
-    }, 'org.gnome.shell.extensions.zorin-taskbar': menu}))
+    changes = {'org.gnome.shell.extensions.zorin-taskbar': menu}
+    if enable:
+        changes['org.gnome.shell'] = {
+            'enabled-extensions': list(dict.fromkeys(shell.get_strv('enabled-extensions') + [UUID])),
+            'disabled-extensions': [x for x in shell.get_strv('disabled-extensions') if x != UUID]}
+    gnome_setup.install(gnome_setup.plan(changes))
 
 def compile_schema(home=None):
     subprocess.run(['glib-compile-schemas', '--strict', str((home or Path.home())/'.local/share/gnome-shell/extensions'/UUID/'schemas')], check=True)

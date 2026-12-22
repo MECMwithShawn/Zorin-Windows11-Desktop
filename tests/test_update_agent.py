@@ -175,7 +175,7 @@ class UpdateAgentTests(unittest.TestCase):
                     commands.append(args)
                     if args==['/usr/bin/unattended-upgrade']:policies.append(Path(kw['env']['APT_CONFIG']).read_text())
                     return subprocess.CompletedProcess(args,0,stdout='u 4\n')
-                with patch.object(s,'STATE',root),patch.object(s,'HOOK',hook),patch.object(s,'LOG',root/'log'),patch.object(s,'read_config',return_value=dict(s.DEFAULT,mode='daily',scope=scope)),patch.object(s.subprocess,'run',side_effect=command),patch.object(s.subprocess,'check_output',return_value=b'DPkg::Pre-Invoke:: "/usr/local/libexec/axentra-desktop-update-guard before";\n'):
+                with patch.object(s,'STATE',root),patch.object(s,'HOOK',hook),patch.object(s,'POLICY',root/'policy'),patch.object(s,'LOG',root/'log'),patch.object(s,'read_config',return_value=dict(s.DEFAULT,mode='daily',scope=scope)),patch.object(s.subprocess,'run',side_effect=command),patch.object(s.subprocess,'check_output',return_value=b'DPkg::Pre-Invoke:: "/usr/local/libexec/axentra-desktop-update-guard before";\n'):
                     s.run()
                     count=len(commands);s.run();self.assertEqual(len(commands),count)
                 self.assertEqual(json.loads((root/'history.json').read_text())[-1]['state'],'completed')
@@ -200,8 +200,21 @@ class UpdateAgentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             with patch.object(s,'STATE',root),patch.object(s,'HOOK',root/'missing'),patch.object(s,'read_config',return_value=dict(s.DEFAULT,mode='daily')),patch.object(s.subprocess,'run',return_value=subprocess.CompletedProcess([],0,stdout='u 4\n')) as command:
-                with self.assertRaisesRegex(RuntimeError,'backup hooks'):s.run()
+                policy=root/'policy';policy.write_text('off')
+                with patch.object(s,'POLICY',policy):
+                    s.run();s.run()
+                self.assertFalse(policy.exists(),"Zorin's own updates must be back on")
                 self.assertFalse(any('apt-get' in str(c) for c in command.call_args_list))
+                history=json.loads((root/'history.json').read_text())
+                self.assertEqual([r['message'] for r in history],[s.HOOKS_MISSING],'reported once')
+
+    def test_schedule_is_refused_without_backup_hooks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);policy=root/'policy'
+            with patch.object(s,'STATE',root),patch.object(s,'HOOK',root/'missing'),patch.object(s,'POLICY',policy),patch.object(s,'control') as control:
+                for mode in ('daily','weekly'):
+                    with self.assertRaisesRegex(RuntimeError,'not changed'):s.configure(dict(s.DEFAULT,mode=mode))
+                self.assertFalse(policy.exists());control.assert_not_called()
 
 
 

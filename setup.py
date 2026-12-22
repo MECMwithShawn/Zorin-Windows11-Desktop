@@ -227,14 +227,28 @@ def main():
     if backend=='gnome':
         import gnome_setup,gnome_install
         if args.action=='restore':gnome_install.restore();return
-        records=gnome_setup.check()
+        try:records=gnome_setup.check()
+        except RuntimeError as error:raise SystemExit(str(error))
         if args.action=='check':return
         if args.windows_assets:raise SystemExit('--windows-assets currently requires the Xfce backend; GNOME uses the pinned Win11 icon theme.')
         if not args.skip_terminal and platform.machine()!='x86_64':raise SystemExit('Pinned terminal tools require x86-64; use --skip-terminal on other architectures.')
-        install_icons()
-        if not args.skip_terminal:install_tools()
-        gnome_setup.install(records)
-        gnome_install.install()
+        # Everything that downloads or builds comes first, so a failure there
+        # leaves the desktop exactly as it was.
+        upgrading=gnome_setup.BACKUP.exists()
+        started=False
+        try:
+            install_icons()
+            if not args.skip_terminal:install_tools()
+            snipping=gnome_install.prepare()
+            started=True
+            gnome_setup.install(records)
+            gnome_install.install(snipping,upgrading)
+        except (Exception,SystemExit) as error:
+            print(f'\nThe installation stopped: {error}',file=sys.stderr)
+            if started:print('Some settings may have changed. Run "python3 setup.py install" to try again, or "python3 setup.py restore" to undo it.',file=sys.stderr)
+            else:print('Your desktop settings were not changed. Fix the problem above, then run "python3 setup.py install" again.',file=sys.stderr)
+            if os.environ.get('ZORIN11_DEBUG'):raise
+            raise SystemExit(1)
         return
     if args.action=='restore':
         if os.geteuid()==0:raise SystemExit('Run as your desktop user, without sudo.')

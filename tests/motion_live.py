@@ -68,7 +68,7 @@ PREFS_TEST=r'''
             if(p.pause!==undefined)preview.set_active(p.pause);
             return JSON.stringify({startup:settings.get_boolean('apply-at-startup'),preset:config.preset,intensity:config.intensity,period:config.period,accent:config.accent,
                 vendor:!!win._settings,page:win.visible_page?.title,timer:!!timer,status:status.label,dirty:settings.get_has_unapplied(),busy,selected:[...presets].filter(([id,b])=>b.active).map(([id])=>id)});}});
-        testBus.export(Gio.DBus.session,'/local/zorin11/MotionPrefs');
+        testBus.export(Gio.DBus.session,'/local/zorin11/MotionPrefs');globalThis.testBus=testBus; // keep it from being collected
         Gio.bus_own_name_on_connection(Gio.DBus.session,'local.zorin11.MotionPrefs',0,null,null);
 '''
 
@@ -120,7 +120,7 @@ def session(temp,output):
         shell=start(shellargs)
         until(lambda:len(call()['panels'])==2);call(emptyStartup=True);until(lambda:len(call()['panels'])==2);time.sleep(1)
         call(overview=False,battery=False)
-        state=until(lambda:(s if (s:=call())['timer'] and all(r['mapped'] for r in s['panels']) else None))
+        state=until(lambda:(s if (s:=call())['timer'] and all(r['mapped'] and r['rect'][2:]==r['panel'] for r in s['panels']) else None))
         assert len(state['panels'])==2 and state['emptyStartup'],state
         assert all(r['rect'][2:]==r['panel'] and not r['reactive'] for r in state['panels']),state
         # Exercise native sizing with synthetic app/tray content; production
@@ -211,7 +211,7 @@ def session(temp,output):
         call(fullscreen=True);until(lambda:any('Fullscreen' in r['reason'] for r in call()['panels']))
         call(fullscreen=False);until(lambda:all(not r['reason'] for r in call()['panels']))
         call(toggle=True);assert call()['preset']=='off'
-        call(toggle=True);assert call()['preset']=='aurora'
+        call(toggle=True);assert call()['preset']=='sweep'
         for _ in range(3):call(rebuild=True)
         assert call()['tiles']==2
         taskbar=Gio.Settings.new('org.gnome.shell.extensions.zorin-taskbar')
@@ -256,7 +256,7 @@ def session(temp,output):
         call('MotionPrefs',preset='edge',apply=True)
         until(lambda:call()['preset']=='edge' and not call('MotionPrefs')['busy'])
         call('MotionPrefs',defaults=True,apply=True)
-        until(lambda:call()['preset']=='aurora' and not call('MotionPrefs')['busy'])
+        until(lambda:call()['preset']=='sweep' and not call('MotionPrefs')['busy'])
         call(battery=False,overview=False)
         time.sleep(.6);capture('final')
         call('MotionPrefs',close=True);until(lambda:not any(w['title']=='Taskbar settings' for w in call()['windows']))

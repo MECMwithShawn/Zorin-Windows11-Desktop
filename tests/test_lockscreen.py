@@ -32,13 +32,13 @@ class LockScreenTests(unittest.TestCase):
         self.assertNotEqual(state['path'],str(original));original.unlink()
         self.assertTrue(Path(state['path']).is_file())
     def test_offline_keeps_selected_image(self):
-        state=lockscreen.apply({})
+        state=lockscreen.apply({'source':'spotlight'})
         with patch.object(lockscreen,'prepare',side_effect=OSError('Offline')):
             with self.assertRaises(OSError):lockscreen.refresh()
         self.assertEqual(lockscreen.load()['path'],state['path']);self.assertEqual(self.sync.call_count,1)
         self.assertIn('Offline',lockscreen.load()['error'])
     def test_refresh_does_not_overwrite_user_changes(self):
-        lockscreen.apply({})
+        lockscreen.apply({'source':'spotlight'})
         def prepare(source):
             lockscreen.apply({'source':'zorin'})
             return {'path':'/not-selected','title':'Stale photo'}

@@ -42,11 +42,11 @@ def route_files(home=None):
 def compile_schema(home=None):
     subprocess.run(['glib-compile-schemas','--strict',str((home or Path.home())/'.local/share/gnome-shell/extensions'/UUID/'schemas')],check=True)
 
-def configure():
+def configure(enable=True):
     import gnome_setup
     from gi.repository import Gio
     s=Gio.Settings.new('org.gnome.shell')
-    gnome_setup.install(gnome_setup.plan({'org.gnome.shell':{'enabled-extensions':list(dict.fromkeys(s.get_strv('enabled-extensions')+[UUID])), 'disabled-extensions':[x for x in s.get_strv('disabled-extensions') if x!=UUID]}}))
+    if enable:gnome_setup.install(gnome_setup.plan({'org.gnome.shell':{'enabled-extensions':list(dict.fromkeys(s.get_strv('enabled-extensions')+[UUID])), 'disabled-extensions':[x for x in s.get_strv('disabled-extensions') if x!=UUID]}}))
     subprocess.run(['/usr/bin/python3',str(Path.home()/'.local/share/zorin11-hub/lockscreen.py'),'--initialize'],check=True)
 
 def cleanup(home=None):

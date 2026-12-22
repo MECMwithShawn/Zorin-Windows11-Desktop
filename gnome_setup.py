@@ -111,18 +111,54 @@ def check():
     import subprocess
     if shutil.which('flatpak') and subprocess.run(['flatpak','info','io.missioncenter.MissionCenter'],capture_output=True).returncode:
         missing.append('Mission Center (Flatpak)')
+    missing += build_tools_missing()
     if missing:raise RuntimeError('Missing dependencies: '+', '.join(missing)+'. Run ./install-system-deps.sh')
     changes=appearance(monitor_ids())
     # Preserve settings for disconnected monitors, while overriding connected ones.
     for key in ('panel-positions','panel-sizes','panel-element-positions'):
         old=json.loads(Gio.Settings.new(TASKBAR).get_string(key))
         new=json.loads(changes[TASKBAR][key])
-        # Upgrades keep the icon size chosen in Settings.
-        if key=='panel-sizes' and BACKUP.exists():new.update(old)
+        # Updates keep each taskbar's icon size, position and layout, and only add new monitors.
+        if BACKUP.exists():new.update(old)
         old.update(new);changes[TASKBAR][key]=json.dumps(old)
+    monitors={(TASKBAR,key) for key in ('panel-positions','panel-sizes','panel-element-positions')}
     records = plan(changes)
+    kept = keep_choices(records)
+    records = [r for r in records if r in kept or (r['schema'],r['key']) in monitors]
     print('Ready: Zorin 18 GNOME, existing taskbar/menu, dark theme; X11 or Wayland.')
     return records
+
+
+def journal(path=BACKUP):
+    try:
+        return {(r['schema'], r['key']): r for r in json.loads(path.read_text())}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def keep_choices(records, path=BACKUP):
+    """On an update, leave settings that were changed after the last install alone."""
+    previous = journal(path)
+    return [item for item in records
+            if (item['schema'], item['key']) not in previous
+            or item['old'] == previous[item['schema'], item['key']]['new']]
+
+
+def build_tools_missing():
+    """Everything install needs after the settings are applied is checked before."""
+    import importlib.util, shutil, subprocess
+    missing = []
+    if not (shutil.which('cargo') or (Path.home()/'.cargo/bin/cargo').is_file()):
+        missing.append('cargo')
+    if not shutil.which('cc'):
+        missing.append('build-essential')
+    if not shutil.which('pkg-config'):
+        missing.append('pkg-config')
+    elif subprocess.run(['pkg-config', '--exists', 'gtk+-3.0'], capture_output=True).returncode:
+        missing.append('libgtk-3-dev')
+    if importlib.util.find_spec('ensurepip') is None:
+        missing.append('python3-venv')
+    return missing
 
 
 def save(records, path=BACKUP):
