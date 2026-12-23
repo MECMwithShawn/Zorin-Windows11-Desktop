@@ -15,6 +15,25 @@ class PersistenceTests(unittest.TestCase):
         self.ids = ['brave-browser.desktop', 'zorin11-explorer.desktop', 'zorin11-terminal.desktop', 'extra.desktop']
         self.store = Store(self.path, self.ids, self.home)
 
+    def test_quick_folders_can_have_other_names(self):
+        folders=[self.home/'Dokumente',self.home/'Bilder']
+        for folder in folders:folder.mkdir()
+        items=Store(self.home/'other.json',self.ids,self.home,folders).group('folders')['items']
+        self.assertEqual([i['path'] for i in items],[str(p) for p in (self.home,*folders)])
+
+    def test_a_damaged_layout_is_set_aside(self):
+        for bad in ('{"pins','[]','{"version": 9}'):
+            with self.subTest(bad):
+                self.path.write_text(bad);store=Store(self.path,self.ids,self.home)
+                self.assertTrue(store.state['groups'])
+                kept=[p for p in self.path.parent.glob('layout-damaged-*') if p.read_text()==bad];self.assertEqual(len(kept),1);kept[0].unlink()
+
+    def test_a_layout_restored_by_another_program_is_taken_over(self):
+        self.assertFalse(self.store.refresh())
+        other=Store(self.path,self.ids,self.home);other.state['pins']=[];other.save()
+        self.assertTrue(self.store.refresh());self.assertEqual(self.store.state['pins'],[]);self.assertFalse(self.store.refresh())
+        self.path.write_text('{');self.assertFalse(self.store.refresh());self.assertEqual(self.store.state['pins'],[])
+
     def test_pins_reorder_and_reload(self):
         self.store.pin('extra.desktop', True)
         self.store.pin('extra.desktop', True)
@@ -93,9 +112,8 @@ class PersistenceTests(unittest.TestCase):
 
     def test_corrupt_state_preserved(self):
         self.path.write_text('{broken')
-        with self.assertRaises(json.JSONDecodeError):
-            Store(self.path, self.ids, self.home)
-        self.assertEqual(self.path.read_text(), '{broken')
+        Store(self.path, self.ids, self.home)
+        self.assertEqual([p.read_text() for p in self.path.parent.glob('layout-damaged-*')], ['{broken'])
 
     def test_geometry_persists(self):
         group = self.store.group('everyday')

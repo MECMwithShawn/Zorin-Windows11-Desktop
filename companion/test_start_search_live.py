@@ -150,7 +150,7 @@ def verify():
         assert not js('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Add search folder")')
         assert js('(()=>{const b=document.querySelector("[aria-label=\\"Search my whole home folder\\"]");b.click();return true})()')
         wait('window.desktopState.startPreferences.wholeHome===false');assert reindexed
-        choices.append(extra);click('Add search folder')
+        choices.append(extra);wait('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Add search folder")');click('Add search folder')
         wait('window.desktopState.startPreferences.roots.length===2')
         choices.append(docs);click('Exclude a folder')
         wait('window.desktopState.startPreferences.exclusions.length===1')

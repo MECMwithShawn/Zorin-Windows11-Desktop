@@ -77,12 +77,196 @@ class Updates(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/'backup.json'
             applied = [dict(schema='s', key=k, old="'before'", new="'dark'") for k in ('changed', 'untouched')]
-            gnome_setup.save(applied, path)
+            finished = dict(schema='org.gnome.shell.keybindings', key='toggle-application-view', old='[]', new='[]')
+            gnome_setup.save([*applied, finished], path)
             plan = [dict(schema='s', key='changed', old="'light'", new="'dark'"),
                     dict(schema='s', key='untouched', old="'dark'", new="'darker'"),
                     dict(schema='s', key='added', old="'x'", new="'y'")]
             self.assertEqual([r['key'] for r in gnome_setup.keep_choices(plan, path)], ['untouched', 'added'])
             self.assertEqual(gnome_setup.keep_choices(plan, Path(folder)/'none.json'), plan)
+
+
+    def test_interrupted_installs_are_finished_by_a_retry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'backup.json'
+            unapplied = dict(schema='s', key='theme', old="'light'", new="'dark'")
+            gnome_setup.save([unapplied], path)
+            # A first install that never finished: the old value was not chosen by anyone.
+            self.assertFalse(gnome_setup.completed(path))
+            self.assertEqual(gnome_setup.keep_choices([unapplied], path), [unapplied])
+            # An update that stopped while applying a new setting.
+            finished = dict(schema='org.gnome.shell.keybindings', key='toggle-application-view', old='[]', new='[]')
+            gnome_setup.save([finished, dict(unapplied, pending=True)], path)
+            self.assertTrue(gnome_setup.completed(path))
+            self.assertEqual(gnome_setup.keep_choices([unapplied], path), [unapplied])
+
+    def files(self, folder):
+        home = Path(folder)
+        return patch.multiple(gnome_install, HOME=home, FILES=home/'files.json', DEST=home/'hub', EXTENSION=home/'extension',
+                              PERSONAL={home/'wezterm.lua'}, MERGED={home/'gtk.css'})
+
+    def test_edited_files_are_kept_or_copied(self):
+        with tempfile.TemporaryDirectory() as folder, self.files(folder):
+            home = Path(folder);names = ('wezterm.lua', 'gtk.css', 'app.desktop', 'same.desktop')
+            gnome_install.write_files({home/name: b'one' for name in names})
+            for name in names[:3]:(home/name).write_bytes(b'mine')
+            gnome_install.write_files({home/name: b'two' for name in names})
+            self.assertEqual([(home/name).read_bytes() for name in names], [b'mine', b'two', b'two', b'two'])
+            copies = [p for p in (home/'.local/state/zorin11-gnome/upgrades').rglob('*') if p.is_file()]
+            self.assertEqual([(p.name, p.read_bytes()) for p in copies], [('app.desktop', b'mine')])
+            # Still the user's after another update, and for undo.
+            gnome_install.write_files({home/'wezterm.lua': b'three'})
+            self.assertEqual((home/'wezterm.lua').read_bytes(), b'mine')
+
+    def test_programs_set_up_by_hand_are_updated_only_where_in_use(self):
+        with tempfile.TemporaryDirectory() as folder, self.files(folder):
+            home, helper = Path(folder), Path(folder)/'hub/yubikey'
+            mine = {home/'.local/bin/zorin11-startup-sync', helper/'keyring_unlock.py', helper/'fido.py', helper/'pam_install.py'}
+            extras = lambda: {p for p in gnome_install.runtime_sources()[0] if p.parent in (home/'.local/bin', helper)}
+            self.assertEqual(extras(), set())
+            for path in (helper/'keyring_unlock.py', helper/'other.json'):
+                path.parent.mkdir(parents=True, exist_ok=True);path.write_text('old')
+            self.assertEqual(extras(), {helper/'keyring_unlock.py'})
+            for path in mine:path.parent.mkdir(parents=True, exist_ok=True);path.write_text('old')
+            self.assertEqual(extras(), mine)
+            for target, source in gnome_install.runtime_sources()[0].items():
+                if target in mine:self.assertEqual(source.name, target.name);self.assertTrue(source.is_file())
+            (helper/'fido.py').unlink();(helper/'fido.py').symlink_to(ROOT/'yubikey/fido.py')
+            self.assertNotIn(helper/'fido.py', extras())
+
+    def test_the_startup_tick_survives_an_update_and_is_no_edit(self):
+        with tempfile.TemporaryDirectory() as folder, self.files(folder):
+            home = Path(folder);entry = home/'autostart/desktop.desktop'
+            with patch.object(gnome_install, 'AUTOSTART', entry.parent):
+                gnome_install.write_files({entry: b'[Desktop Entry]\nName=One\n'})
+                record = json.loads((home/'files.json').read_text())[0]
+                for tick in (b'X-GNOME-Autostart-enabled=false\n', b'X-GNOME-Autostart-enabled=true\n', b'Hidden=true'):
+                    entry.write_bytes(b'[Desktop Entry]\nName=One\n'+tick)
+                    self.assertFalse(gnome_install.edited_since(entry, record))
+                    files = {entry: b'[Desktop Entry]\nName=Two\n', home/'x.desktop': b'x'}
+                    gnome_install.keep_ticks(files)
+                    self.assertEqual(files, {entry: b'[Desktop Entry]\nName=Two\n'+tick, home/'x.desktop': b'x'})
+                entry.write_bytes(b'[Desktop Entry]\nName=Mine\n')
+                self.assertTrue(gnome_install.edited_since(entry, record))
+
+    def test_services_switched_off_are_recognised(self):
+        for state, off in (('disabled', True), ('masked', True), ('enabled', False), ('not-found', False), ('', False)):
+            with patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, state+'\n')):
+                self.assertEqual(gnome_install.switched_off('x.service'), off)
+
+
+class Undo(unittest.TestCase):
+    def check(self, code):
+        result = isolated('''
+import json,sys,tempfile
+from pathlib import Path
+from gi.repository import Gio,GLib
+import gnome_setup as g
+shell=Gio.Settings.new('org.gnome.shell');text=lambda value:GLib.Variant('as',value).print_(True)
+def undo(records):
+ with tempfile.TemporaryDirectory() as t:
+  p=Path(t)/'b.json';g.save(records,p);g.restore(p);assert not p.exists()
+'''+code)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_your_own_extensions_and_pins_stay_as_they_are_now(self):
+        # Every record an install leaves: from the first install alone, or written again by an update
+        # with whatever was switched on by then, by the public version, by the one after it and by this one.
+        self.check('''
+glass='zorin11-glass@zorin-os-fixes'
+before={'enabled-extensions':['taskbar','own on'],'disabled-extensions':['own off'],
+        'favorite-apps':['a','org.gnome.Nautilus.desktop','gone','org.gnome.SystemMonitor.desktop']}
+first={'enabled-extensions':['taskbar','own on',*g.EXTENSIONS,g.JELLY],'disabled-extensions':['own off'],
+       'favorite-apps':['a','zorin11-explorer.desktop','gone','io.missioncenter.MissionCenter.desktop']}
+now={'enabled-extensions':['taskbar','own off',*[e for e in g.EXTENSIONS if e!=glass],g.JELLY,'later'],'disabled-extensions':['own on',glass],
+     'favorite-apps':['io.missioncenter.MissionCenter.desktop','a','zorin11-explorer.desktop','new']}
+wanted={'enabled-extensions':['taskbar','own off','later'],'disabled-extensions':['own on'],
+        'favorite-apps':['org.gnome.SystemMonitor.desktop','a','org.gnome.Nautilus.desktop','new']}
+for found in (first,now):
+ for extra in ({},{'pending':False},{'pending':True}):
+  for key in now:shell.set_strv(key,now[key])
+  undo([dict(schema='org.gnome.shell',key=key,old=text(before[key]),new=text(found[key]),**extra) for key in before])
+  left={key:shell.get_strv(key) for key in before};assert left==wanted,(found is now,extra,left)
+''')
+
+    def test_jelly_mode_and_mission_center_return_to_what_they_were(self):
+        self.check('''
+item=lambda key,old:dict(schema='org.gnome.shell',key=key,old=text(old),new='@as []')
+assert g.without_ours(item('enabled-extensions',[g.JELLY]),[g.JELLY,'x'])==[g.JELLY,'x']
+assert g.without_ours(item('enabled-extensions',[g.JELLY]),['x'])==['x'],'switched off since'
+assert g.without_ours(item('disabled-extensions',[g.JELLY]),['x',g.EXTENSIONS[0]])==['x',g.JELLY]
+assert g.without_ours(item('disabled-extensions',[]),['x',g.JELLY])==['x',g.JELLY],'switched off since'
+nautilus,monitor=g.PINS;explorer,mission=g.PINS.values()
+for old,now,left in (([],[mission,explorer],[mission,nautilus]),([mission],[mission],[mission]),([monitor],['x'],['x']),
+                     ([monitor,mission],[mission],[monitor,mission]),([explorer,nautilus],[explorer],[nautilus])):
+ assert g.own_pins(item('favorite-apps',old),now)==left,(old,now,g.own_pins(item('favorite-apps',old),now))
+''')
+
+    def test_taskbar_layout_goes_back_one_display_at_a_time(self):
+        printed = self.check('''
+ours={key:json.loads(g.appearance(['A','B'])[g.TASKBAR][key]) for key in g.LAYOUT}
+def left(key,old,now,**extra):
+ # The taskbar writes the same thing without spaces, and an update writes down what it finds.
+ now=json.dumps(now,separators=(',',':'))
+ return json.loads(g.own_layout(dict(key=key,old=GLib.Variant('s',json.dumps(old)).print_(True),new=GLib.Variant('s',now).print_(True)),now))
+for key in g.LAYOUT:
+ assert left(key,{},ours[key])=={}
+ before={'A':'before','unplugged':'before'}
+ assert left(key,before,{**ours[key],'unplugged':'before'})==before
+ assert left(key,before,ours[key])==before
+print('until here nothing was changed later')
+assert left('panel-sizes',{'A':32,'B':32},{'A':48,'B':64})=={'A':32,'B':64}
+''')
+        self.assertEqual(printed, 'until here nothing was changed later\nPreserving later change: panel-sizes\n')
+
+    def test_menu_entries_of_your_own_stay(self):
+        self.check('''
+from motion_install import MENU_COMMAND,MENU_TITLE
+for key,ours in (('panel-context-menu-commands',MENU_COMMAND),('panel-context-menu-titles',MENU_TITLE)):
+ assert g.SHARED[g.TASKBAR,key](dict(key=key,old='@as []'),['mine',ours,'later'])==['mine','later']
+''')
+
+    def test_window_suggestions_are_switched_off_unless_they_were_chosen(self):
+        self.check('''
+schema,key=g.SUGGESTIONS
+if Gio.SettingsSchemaSource.get_default().lookup(schema,True) is None:sys.exit()  # Only on Zorin OS.
+tiling=Gio.Settings.new(schema);lists=dict(schema='org.gnome.shell',key='enabled-extensions',old='@as []',new='@as []')
+assert g.chosen_suggestions()==[]
+tiling.set_boolean(key,True);undo([lists]);assert tiling.get_user_value(key) is None,'ours, or an earlier version wrote nothing down'
+tiling.set_boolean(key,False);undo([lists]);assert tiling.get_user_value(key).unpack() is False,'switched off since'
+for value in (True,False):
+ tiling.set_boolean(key,value);chosen=g.chosen_suggestions();undo([lists,*chosen]);assert tiling.get_user_value(key).unpack() is value
+tiling.set_boolean(key,True);undo([dict(lists,schema='org.gnome.mutter',key='dynamic-workspaces',old='true',new='false')])
+assert tiling.get_boolean(key),'the rest of an undo that stopped half-way'
+''')
+
+
+    def test_undo_waits_until_gnome_has_switched_everything_off(self):
+        # GNOME answers at once and does it in the background, starting others of ours again meanwhile.
+        self.check('''
+from types import SimpleNamespace as N
+import gnome_install as i
+def waited(*rounds,shell=True,limit=30):
+ clock=[0];asked=[]
+ def call_sync(name,path,interface,method,*rest):
+  if method=='NameHasOwner':return N(unpack=lambda:(shell,))
+  asked.append(method);states=rounds[min((len(asked)-1)//len(g.EXTENSIONS),len(rounds)-1)]
+  if states is None:asked.extend([None]*(len(g.EXTENSIONS)-1));raise GLib.Error('busy')
+  return N(unpack=lambda:(dict(state=states[(len(asked)-1)%len(g.EXTENSIONS)]) if states else {},))
+ g.bindings=lambda:(N(bus_get_sync=lambda *a:N(call_sync=call_sync),BusType=Gio.BusType,DBusCallFlags=Gio.DBusCallFlags),GLib)
+ i.time=N(monotonic=lambda:clock[0],sleep=lambda s:clock.__setitem__(0,clock[0]+s))
+ i.wait_until_off(limit);waits=round(clock[0]/.2);clock[0]=0
+ i.let_shell_clean_up();assert clock[0]==(12 if shell else 0),'settings only change once the Shell has cleaned up'
+ return waits
+on,starting,stopping,off=[1]*6,[2,2,8,2,2,2],[2,2,2,2,2,7],[2]*6
+assert waited(off)==0 and waited([])==0,'nothing of ours is on, or known'
+assert waited(on,starting,on,stopping,off)==4
+assert waited(on,None,off)==2,'too busy to answer once'
+assert waited([3,2,6,4,2,2])==0,'an extension that failed is not running either'
+assert waited(on,shell=False)==0,'no desktop is running'
+assert waited(on,limit=1)>=5,'gives up after a while'
+''')
 
 
 class Shortcuts(unittest.TestCase):

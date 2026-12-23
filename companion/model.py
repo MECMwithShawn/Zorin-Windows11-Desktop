@@ -3,11 +3,13 @@ import copy
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
+import time
 import uuid
 
 
-def initial_state(app_ids, home):
+def initial_state(app_ids, home, folders=None):
     preferred = ['brave-browser.desktop', 'firefox.desktop', 'org.mozilla.firefox.desktop',
         'zorin11-explorer.desktop', 'zorin11-computer.desktop', 'org.gnome.Software.desktop',
         'zorin11-settings.desktop' if 'zorin11-settings.desktop' in app_ids else 'xfce-settings-manager.desktop', 'libreoffice-writer.desktop',
@@ -25,23 +27,51 @@ def initial_state(app_ids, home):
             {'id': 'folders', 'title': 'Quick folders', 'x': 440, 'y': 72,
              'width': 380, 'height': 280, 'collapsed': False, 'folder': None,
              'items': [{'kind': 'path', 'path': str(p)} for p in
-                       [home, home/'Documents', home/'Downloads', home/'Pictures'] if p.exists()]}
+                       [home, *(folders or (home/'Documents', home/'Downloads', home/'Pictures'))] if p.exists()]}
         ]}
 
 
 class Store:
-    def __init__(self, path, app_ids, home):
+    def __init__(self, path, app_ids, home, folders=None):
         self.path = Path(path)
         self.app_ids = set(app_ids)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.path.exists():
-            self.state = json.loads(self.path.read_text())
-            if self.state.get('version') != 1 or not isinstance(self.state.get('groups'), list):
-                raise ValueError('Unsupported desktop layout file; the original has been preserved.')
-        else:
-            self.state = initial_state(app_ids, home)
+        self.stamp = None
+        try:
+            self.state = self.load()
+        except FileNotFoundError:
+            self.state = initial_state(app_ids, home, folders)
             self.save()
-        self.state.setdefault('start_folders',{})
+        except ValueError as error:
+            # Keep the unreadable file for recovery, and start with the standard layout.
+            aside = self.path.with_name(time.strftime('layout-damaged-%Y%m%d-%H%M%S.json'))
+            os.replace(self.path, aside)
+            print(f'Desktop layout: {error} The file was kept as {aside.name}.', file=sys.stderr, flush=True)
+            self.state = initial_state(app_ids, home, folders)
+            self.save()
+        self.state.setdefault('start_folders', {})
+
+    def load(self):
+        with self.path.open() as stream:
+            info = os.fstat(stream.fileno())
+            state = json.load(stream)
+        if not isinstance(state, dict) or state.get('version') != 1 or not isinstance(state.get('groups'), list) \
+                or not all(isinstance(state.get(key), list) for key in ('pins', 'recent')):
+            raise ValueError('Unsupported desktop layout file.')
+        state.setdefault('start_folders', {})
+        self.stamp = (info.st_ino, info.st_mtime_ns, info.st_size)
+        return state
+
+    def refresh(self):
+        """Take over a layout another program saved, such as a restored snapshot. True if it changed."""
+        try:
+            info = os.stat(self.path)
+            if (info.st_ino, info.st_mtime_ns, info.st_size) == self.stamp:
+                return False
+            self.state = self.load()
+            return True
+        except (OSError, ValueError):
+            return False
 
     def save(self):
         content = json.dumps(self.state, ensure_ascii=False, indent=2) + '\n'
@@ -51,7 +81,9 @@ class Store:
                 stream.write(content)
                 stream.flush()
                 os.fsync(stream.fileno())
+            info = os.stat(temp)
             os.replace(temp, self.path)
+            self.stamp = (info.st_ino, info.st_mtime_ns, info.st_size)
         finally:
             if os.path.exists(temp):
                 os.unlink(temp)

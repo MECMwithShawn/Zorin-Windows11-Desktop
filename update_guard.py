@@ -30,7 +30,7 @@ SCALARS = {
     'org.gnome.shell': {'favorite-apps'},
     'org.gnome.mutter': {'dynamic-workspaces'},
     'org.gnome.shell.extensions.zorin-menu': {'super-hotkey'},
-    'org.gnome.shell.keybindings': {'toggle-application-view', 'focus-active-notification'},
+    'org.gnome.shell.keybindings': {'toggle-application-view', 'focus-active-notification', 'toggle-quick-settings'},
     'org.gnome.desktop.wm.keybindings': {'always-on-top', 'switch-applications', 'switch-applications-backward',
                                        'switch-windows', 'switch-windows-backward'},
 }

@@ -49,6 +49,15 @@ instance._render(overlayCss(data));
 expect(GLib.file_test(path, GLib.FileTest.EXISTS), 'stylesheet remains available during use');
 instance._render('');
 expect(!Gio.File.new_for_path(path).query_exists(null), 'temporary file removed');
+// GNOME copies the sheet into a new theme object; the deleted file must leave that one too.
+const unloaded = [];
+const themed = name => ({load_stylesheet() {}, unload_stylesheet() { unloaded.push(name); }});
+let live = themed('old');
+instance._context = {get_theme: () => live};
+instance._render(overlayCss(data));
+live = themed('new');
+instance._render('');
+expect(unloaded.join() === 'old,new', 'remove the file from the copied theme');
 const calls = [];
 instance._desktop = {
     get_string: () => 'KeepMyCustomTheme',

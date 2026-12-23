@@ -85,6 +85,10 @@ class Hardware(unittest.TestCase):
         self.assertEqual(summary['profiles'],[('cool',1,67,67,58)])
         with patch.object(ui,'support',side_effect=AssertionError):
             target=ui.export(path,self.root)
+            # The desktop's own Documents folder, which can have another name or place.
+            from gi.repository import GLib
+            with patch.object(GLib,'get_user_special_dir',return_value=str(self.root/'Dokumente')):
+                self.assertEqual(ui.export(path).parent,self.root/'Dokumente')
         self.assertEqual(len((target/'samples.csv').read_text().splitlines()),2)
         self.assertIn("'=test",(target/'incidents.csv').read_text())
         self.assertTrue((target/'Hardware.pdf').read_bytes().startswith(b'%PDF'))

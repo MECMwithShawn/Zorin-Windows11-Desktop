@@ -6,7 +6,10 @@ use gtk::prelude::*;
 use std::{
     cell::RefCell,
     collections::HashMap,
-    os::{fd::AsRawFd, unix::process::CommandExt},
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::process::CommandExt,
+    },
     process::Command,
     rc::Rc,
     time::Duration,
@@ -14,6 +17,8 @@ use std::{
 const DEST: &str = "org.freedesktop.portal.Desktop";
 const ROOT: &str = "/org/freedesktop/portal/desktop";
 const IFACE: &str = "org.freedesktop.portal.ScreenCast";
+/// How the portal marks a stream that shows one window.
+const WINDOW: u32 = 2;
 type Values = HashMap<String, glib::Variant>;
 pub struct Session {
     bus: gio::DBusConnection,
@@ -179,7 +184,9 @@ pub fn start(u: Rc<Ui>) {
             ("Choose screen", gtk::ResponseType::Accept),
         ],
     );
-    let note=gtk::Label::new(Some("Choose the source in the desktop permission dialog.\nRecording starts after approval. Use Win+Shift+R to stop."));
+    let note=gtk::Label::new(Some("Choose the source in the desktop permission dialog.\nRecording starts after approval. Use Win+Shift+R to stop.\nA window is recorded at the size it has when recording starts."));
+    note.set_xalign(0.);
+    d.content_area().set_border_width(12);
     d.content_area().pack_start(&note, false, false, 12);
     let audio = gtk::CheckButton::with_label("Include playback audio");
     let mic = gtk::CheckButton::with_label("Include microphone");
@@ -305,18 +312,20 @@ pub fn start(u: Rc<Ui>) {
                             if u4.generation.get() != gen {
                                 return;
                             }
-                            let node = match r.and_then(|v| {
+                            let (node, about) = match r.and_then(|v| {
                                 v.get("streams")
                                     .and_then(|s| s.get::<Vec<(u32, Values)>>())
-                                    .and_then(|streams| streams.first().map(|s| s.0))
+                                    .and_then(|streams| streams.into_iter().next())
                                     .ok_or("No screen selected".into())
                             }) {
-                                Ok(n) => n,
+                                Ok(stream) => stream,
                                 Err(e) => {
                                     fail(&u4, &e);
                                     return;
                                 }
                             };
+                            let kind = about.get("source_type").and_then(|t| t.get::<u32>());
+                            let window = kind == Some(WINDOW);
                             b3.call_with_unix_fd_list(
                                 Some(DEST),
                                 ROOT,
@@ -336,7 +345,7 @@ pub fn start(u: Rc<Ui>) {
                                         return;
                                     }
                                     let result = result.map_err(|e| e.to_string()).and_then(
-                                        |(reply, fds)| launch(reply, fds, node, audio, mic),
+                                        |(reply, fds)| launch(reply, fds, node, window, audio, mic),
                                     );
 
                                     u4.capturing.set(false);
@@ -359,6 +368,7 @@ fn launch(
     reply: glib::Variant,
     fds: gio::UnixFDList,
     node: u32,
+    window: bool,
     audio: bool,
     mic: bool,
 ) -> Result<Recording, String> {
@@ -366,19 +376,37 @@ fn launch(
         .child_value(0)
         .get::<glib::variant::Handle>()
         .ok_or("No screen file descriptor")?;
-    let fd = fds.get(handle.0).map_err(|e| e.to_string())?;
+    // The list hands out a copy that is ours to close.
+    let fd = unsafe { OwnedFd::from_raw_fd(fds.get(handle.0).map_err(|e| e.to_string())?) };
     let dir = PrivateDir::new()?;
     let path = dir.0.join("Recording.webm");
-    let mut command = Command::new("gst-launch-1.0");
+    let mut command = if window {
+        let mut python = Command::new("/usr/bin/python3");
+        python.args(["-I", "-c", include_str!("record_window.py")]);
+        python
+    } else {
+        let mut gst = Command::new("gst-launch-1.0");
+        gst.args(["-e", "-q"]);
+        gst
+    };
     command
-        .args(["-e", "-q", "pipewiresrc"])
+        .arg("pipewiresrc")
         .arg(format!("fd={}", fd.as_raw_fd()))
         .arg(format!("path={node}"))
+        .args(["do-timestamp=true", "!", "queue", "!"]);
+    if window {
+        command.args([
+            "videoconvert",
+            "!",
+            "video/x-raw,format=BGRA",
+            "!",
+            "videocrop",
+            "name=window",
+            "!",
+        ]);
+    }
+    command
         .args([
-            "do-timestamp=true",
-            "!",
-            "queue",
-            "!",
             "videoconvert",
             "!",
             "videorate",
@@ -388,6 +416,11 @@ fn launch(
             "vp8enc",
             "deadline=1",
             "cpu-used=8",
+            // Without these the encoder aims for 256 kbit/s, which smears text.
+            "end-usage=cq",
+            "cq-level=20",
+            "max-quantizer=50",
+            "target-bitrate=8000000",
             "!",
             "queue",
             "!",

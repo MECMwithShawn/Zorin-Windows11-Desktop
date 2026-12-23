@@ -8,11 +8,13 @@ function enqueue(start){
  const ticket={start,started:false,done:false};waiting.push(ticket);pump();
  return()=>{if(ticket.done)return;ticket.done=true;if(ticket.started)active--;else{const i=waiting.indexOf(ticket);if(i>=0)waiting.splice(i,1);}pump();};
 }
-export function canThumbnail(item){return !item.folder&&/\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif|pdf)$/i.test(item.path||'');}
+// Names from old archives and USB sticks may hold characters no address can carry; those keep their icon.
+const encoded=text=>{try{return encodeURIComponent(text);}catch{return '';}};
+export function canThumbnail(item){return !item.folder&&!!encoded(item.path||'')&&/\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif|pdf)$/i.test(item.path||'');}
 
 export function FileThumbnail({item,size,fallback}){
  const ref=useRef(null),release=useRef(()=>{}),[visible,setVisible]=useState(false),[ready,setReady]=useState(''),[failed,setFailed]=useState(''),[loaded,setLoaded]=useState('');
- const src='zorin11://thumbnail/'+encodeURIComponent(item.path)+'?v='+encodeURIComponent(JSON.stringify([item.modified,item.size]));
+ const src='zorin11://thumbnail/'+encoded(item.path)+'?v='+encodeURIComponent(JSON.stringify([item.modified,item.size]));
  useEffect(()=>{
   if(!('IntersectionObserver' in window)){setVisible(true);return;}
   const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setVisible(true);observer.disconnect();}},

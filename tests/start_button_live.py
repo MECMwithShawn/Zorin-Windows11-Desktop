@@ -95,12 +95,13 @@ def session(temp,output):
         os.environ['ZORIN11_EXTENSION_SCHEMAS']=str(extension/'schemas')
         os.environ['ZORIN11_CONFIG_DIR']=str(temp/'config/zorin11-hub')
         import app
-        refreshed=[];hub=SimpleNamespace(extension_settings=app.Hub.extension_settings,update_settings_surface=lambda:refreshed.append(1))
+        refreshed=[];hub=SimpleNamespace(extension_settings=app.Hub.extension_settings,settings_data={},settings_generation=0,
+            update_settings_surface=lambda:refreshed.append(hub.settings_data['taskViewButton']))
         for shown in (False,True):
             app.Hub.settings_action(hub,SimpleNamespace(mode='settings'),dict(action='settings-task-view-button',value=shown))
             until(lambda:icons() and all(i['visible'] and i['sizes'][:2]==full[:2] and bool(i['sizes'][2])==shown for i in icons()))
             time.sleep(.7);capture(f"task-view-{'shown' if shown else 'hidden'}.png")
-        assert len(refreshed)==2 and bar.get_boolean('task-view-button')
+        assert refreshed==[False,True] and bar.get_boolean('task-view-button')
         print('Task View button: hides and returns live',flush=True)
 
         # The companion writes the key through the installed extension's schema, as it does live.

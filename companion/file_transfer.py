@@ -27,13 +27,52 @@ def describe(path):
                 kind='folder' if stat.S_ISDIR(info.st_mode) else 'link' if stat.S_ISLNK(info.st_mode) else 'file')
 
 
+def same_file(source,target):
+    """True for one file under two paths. A link whose own target is gone, or already moved, still compares."""
+    if os.path.samestat(source.lstat(),target.lstat()):return True
+    try:return os.path.samefile(source,target)
+    except OSError:return False
+
+
 def publish_new(source,target):
     """Linux renameat2 provides atomic no-clobber publication, including on USB."""
     libc=ctypes.CDLL(None,use_errno=True)
     result=libc.renameat2(-100,os.fsencode(source),-100,os.fsencode(target),1)
     if result:
         code=ctypes.get_errno()
+        if code in (errno.EINVAL,errno.ENOSYS,errno.EOPNOTSUPP):return publish_plain(source,target)
         raise OSError(code,os.strerror(code),str(target))
+
+
+def publish_plain(source,target):
+    """The same for network folders and drives without that call: claim the name, then fill it."""
+    if stat.S_ISDIR(os.lstat(source).st_mode):
+        os.mkdir(target)
+        try:os.rename(source,target)  # Allowed over an empty folder only.
+        except FileExistsError:
+            # Some servers never rename over a folder, not even over our own empty one.
+            os.rmdir(target);os.rename(source,target)
+        except BaseException:
+            os.rmdir(target);raise
+        return
+    try:
+        os.link(source,target,follow_symlinks=False);linked=True
+    except FileExistsError:raise
+    except OSError:linked=False
+    if linked:
+        os.unlink(source);return
+    os.close(os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600))
+    claimed=signature(target)
+    try:
+        try:os.rename(source,target)
+        except FileExistsError:
+            # Some servers never rename over a file, not even over our own empty one.
+            if signature(target)!=claimed:raise
+            os.unlink(target);claimed=None
+            os.rename(source,target)
+    except BaseException:
+        if claimed and signature(target)==claimed:os.unlink(target)
+        raise
 
 
 class Transfer:
@@ -116,7 +155,7 @@ class Transfer:
             self.checkpoint();self.check_target(target);existing=signature(target)
             if existing is None:return target,None,'new'
             info=source.lstat();folder=stat.S_ISDIR(info.st_mode)
-            same=os.path.samefile(source,target) if target.exists() else False
+            same=same_file(source,target)
             if same and self.cut:return target,existing,'skip'
             merge=folder and stat.S_ISDIR(existing[2]) and not same
             replace=not folder and not stat.S_ISDIR(existing[2]) and not same
@@ -174,6 +213,7 @@ class Transfer:
                     else:
                         try:publish_new(staged,target)
                         except FileExistsError:
+                            if not os.path.lexists(target):raise  # Taken, but the drive shows nothing: don't ask forever.
                             target,expected,choice=self.target(source,target);continue
                     break
             except BaseException:
@@ -185,14 +225,39 @@ class Transfer:
                 except OSError as error:self.warnings.append('Copied but could not remove source: '+str(error))
             else:self.warnings.append('Copied but kept changed source: '+str(source))
 
+    def rename_item(self,source,target,expected,choice):
+        """Move within one drive at once, without copying. False when it has to be copied instead."""
+        folder=stat.S_ISDIR(source.lstat().st_mode)
+        if choice=='merge' or folder and choice=='replace':return False
+        self.check_target(target)
+        if source.lstat().st_dev!=target.parent.stat().st_dev:return False
+        items,size=self.measure(source)
+        if choice=='replace':
+            if signature(target)!=expected:return None
+            try:os.replace(source,target)
+            except OSError:return False
+        else:
+            try:publish_new(source,target)
+            except FileExistsError:return None if os.path.lexists(target) else False
+            except OSError:return False
+        self.done_items+=items;self.done_bytes+=size;self.completed+=items;self.emit()
+        return True
+
     def copy_item(self,source,target):
         self.checkpoint();self.current=str(source);self.emit()
+        wanted=target
         target,expected,choice=self.target(source,target)
         if choice=='skip':self.skipped+=1;self.done_items+=1;return
+        if self.cut:
+            moved=self.rename_item(source,target,expected,choice)
+            if moved is None:return self.copy_item(source,wanted)  # The destination changed: decide again.
+            if moved:return
         if source.is_dir() and not source.is_symlink():
             if choice!='merge':
                 try:target.mkdir()
-                except FileExistsError:return self.copy_item(source,target)
+                except FileExistsError:
+                    if not os.path.lexists(target):raise
+                    return self.copy_item(source,target)
             # Never traverse a destination link presented as a directory.
             if target.is_symlink():raise ValueError('The destination folder became a link. Retry after checking it.')
             with os.scandir(source) as entries:

@@ -1,10 +1,26 @@
+import datetime
+import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import explorer
 
 class ExplorerTests(unittest.TestCase):
+    def test_times_can_be_told_apart_in_every_language(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file=Path(directory)/'notes.txt';file.touch()
+            for language,setting,half,early,late in (
+                    ('en_US.UTF-8','24h','AM','12:05 AM','07:05 PM'),('C','24h','AM','12:05 AM','07:05 PM'),
+                    ('de_DE.UTF-8','24h','','00:05','19:05'),('de_DE.UTF-8','12h','','00:05','19:05'),
+                    ('en_GB.UTF-8','24h','am','00:05','19:05'),('en_GB.UTF-8','12h','am','12:05 AM','07:05 PM')):
+                with self.subTest(language=language,setting=setting),patch.object(explorer.locale,'setlocale',return_value=language),\
+                        patch.object(explorer.Gio.Settings,'new') as settings,patch.object(explorer,'time',Mock(strftime=Mock(return_value=half))):
+                    settings.return_value.get_string.return_value=setting
+                    for hour,clock in ((0,early),(19,late)):
+                        os.utime(file,(0,datetime.datetime(2026,12,21,hour,5).timestamp()))
+                        self.assertEqual(explorer.entry(file)['date'],'12/21/2026 '+clock)
+
     def test_drive_rename_changes_display_label_only(self):
         with tempfile.TemporaryDirectory() as directory:
             names=Path(directory)/'names.json';registry=Path(directory)/'letters.json'
@@ -97,6 +113,10 @@ class ExplorerTests(unittest.TestCase):
                  patch.dict(explorer.CLOUD_CACHE,{'at':-60.0,'value':[]}):
                 self.assertEqual(explorer.cloud_places(),[])
 
+    def test_known_folders_follow_their_real_names(self):
+        with patch.object(explorer,'place_paths',return_value=[dict(name='Documents',path='/x/Dokumente'),dict(name='Downloads',path='/y')]):
+            self.assertEqual(explorer.known_folders('Downloads','Documents'),[Path('/y'),Path('/x/Dokumente')])
+
     def test_virtual_locations_are_real_paths(self):
         entries=explorer.listing('::home')['entries']+explorer.listing('::computer')['entries']
         self.assertTrue(all(Path(e['path']).exists() for e in entries))
@@ -112,6 +132,12 @@ class ExplorerTests(unittest.TestCase):
                 expired = explorer.search(directory, '*', seconds=0)
                 self.assertTrue(expired['limited'])
                 self.assertEqual(expired['entries'], [])
+
+    def test_running_out_of_folder_watches_stops_nothing(self):
+        import app
+        with patch('app.Gio.File.new_for_path') as file:
+            file.return_value.monitor_directory.side_effect = app.GLib.Error('Unable to find default local file monitor type')
+            self.assertIsNone(app.watch_folder('/example', lambda *_: None))
 
     def test_folder_monitor_cannot_cancel_newer_search_or_navigation(self):
         from types import SimpleNamespace

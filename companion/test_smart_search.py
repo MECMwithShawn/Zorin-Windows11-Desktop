@@ -1,4 +1,5 @@
 from datetime import datetime
+import io
 import os
 from pathlib import Path
 import sqlite3
@@ -6,8 +7,10 @@ import stat
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
+import unicodedata
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 import file_index
 import smart_search
@@ -46,6 +49,18 @@ class ParseTests(unittest.TestCase):
         self.assertIsNone(smart_search.parse('today', NOW)['since'])
 
 
+class RefreshTests(unittest.TestCase):
+    def test_an_open_search_refreshes_when_any_pass_changed_something(self):
+        import app
+        for output, refreshed in ((b'{"changed": 0}\n{"changed": 3}\n', True), (b'{"changed": 3}\n{"changed": 0}\n', True),
+                                  (b'{"changed": 2}\n', True), (b'{"changed": 0}\n', False), (b'', False), (b'{"chan', False)):
+            hub = SimpleNamespace(search=Mock(ready=True))
+            with self.subTest(output), patch.object(app.subprocess, 'Popen', return_value=Mock(stdout=io.BytesIO(output))), \
+                 patch.object(app.GLib, 'child_watch_add', lambda priority, pid, done: done(pid, 0)):
+                app.Hub.refresh_index(hub, documents=True)
+                self.assertEqual(hub.search.send.called, refreshed)
+
+
 class IndexTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
@@ -82,6 +97,89 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(self.names('plan', exclusions=[str(private)]), ['plan.txt'])
         self.preferences.state['exclusions'] = [str(private)];self.update()
         self.assertEqual(self.names('plan'), ['plan.txt'])
+
+    def test_a_damaged_document_never_holds_up_the_others(self):
+        old = self.add('old.txt', 'pelican');os.utime(old, (1e9, 1e9))
+        bad = self.root/'bad.docx'
+        with zipfile.ZipFile(bad, 'w', zipfile.ZIP_DEFLATED) as z:z.writestr('word/document.xml', '<a>'+'hello world '*200+'</a>')
+        data = bytearray(bad.read_bytes());start = 30+len('word/document.xml');data[start:start+8] = b'\xff'*8;bad.write_bytes(data)
+        with zipfile.ZipFile(self.root/'tags.docx', 'w', zipfile.ZIP_DEFLATED) as z:z.writestr('word/document.xml', '<'*2_000_000+'heron')
+        started = time.monotonic();self.update();self.read()
+        self.assertEqual(self.names('pelican'), ['old.txt'])
+        self.assertLess(time.monotonic()-started, 10)
+
+    def test_a_folder_excluded_while_reading_leaves_no_words(self):
+        diary = self.add('private/diary.txt', 'narwhal');os.utime(diary, (1e9, 1e9));self.add('first.txt', 'abc')
+        self.update();state = self.preferences.state
+        def available(path):
+            if not state['exclusions']:state['exclusions'] = [str(self.root/'private')];self.update()
+            return True
+        db = file_index.writer(self.path)
+        file_index.read_documents(db, threading.Event(), available)
+        self.assertEqual(db.execute("SELECT count(*) FROM words WHERE words MATCH 'narwhal'").fetchone(), (0,));db.close()
+        self.add('holiday.jpg');self.update();self.read()
+        self.assertEqual(self.names('narwhal'), [])
+
+    def test_settings_changed_while_reading_apply_at_once(self):
+        self.add('one.txt', 'narwhal');self.add('private/two.txt', 'walrus');self.update()
+        state = dict(documentContents=True, exclusions=[str(self.root/'private')])
+        db = file_index.writer(self.path)
+        file_index.read_documents(db, threading.Event(), lambda _: True, choices=lambda: state)
+        self.assertEqual((self.names('narwhal'), self.names('walrus')), (['one.txt'], []))
+        state.update(documentContents=False, exclusions=[])
+        file_index.read_documents(db, threading.Event(), lambda _: True, choices=lambda: state);db.close()
+        self.assertEqual(self.names('walrus'), [])
+
+    def test_words_and_excluded_names_are_erased_from_the_file(self):
+        self.add('secretplace/a.txt', 'zyxqvplumbus');self.add('b.txt', 'zyxqvplumbus');self.update();self.read()
+        raw = lambda word: sum(p.read_bytes().count(word) for p in self.path.parent.glob('index.db*'))
+        self.assertTrue(raw(b'zyxqvplumbu') and raw(b'secretplace'))
+        self.preferences.state['exclusions'] = [str(self.root/'secretplace')];self.update()
+        self.assertEqual((self.names('secretplace'), raw(b'secretplace')), ([], 0))
+        db = file_index.writer(self.path);file_index.forget_documents(db);db.close()
+        self.assertEqual(raw(b'zyxqvplumbu'), 0)
+        self.preferences.state['exclusions'] = [];self.update()
+        self.assertEqual(self.names('secretplace')[0], 'secretplace')
+
+    def test_a_damaged_index_is_built_again(self):
+        for number in range(1500):self.add(f'file {number}.txt', '')
+        self.update();size = self.path.stat().st_size
+        with open(self.path, 'r+b') as stream:
+            for offset in range(size//3//4096*4096, size-4096, 8192):stream.seek(offset);stream.write(os.urandom(4096))
+        with self.assertRaises(sqlite3.DatabaseError) as caught:self.find('file 12')
+        file_index.report(caught.exception, self.path);self.update()
+        self.assertEqual(self.names('file 12')[0], 'file 12.txt')
+        self.assertFalse(file_index.damage_note(self.path).exists())
+        file_index.report(sqlite3.OperationalError('database is locked'), self.path)
+        self.assertFalse(file_index.damage_note(self.path).exists())
+
+    def test_short_and_symbol_names(self):
+        for name in ('C++ notes.txt', 'C# guide.txt', 'cat.txt', 'plan c.txt', 'music.txt', '\u4e2d\u6587\u4e66.txt', '100%_done.txt'):self.add(name)
+        self.update()
+        self.assertEqual(self.names('c++'), ['C++ notes.txt']);self.assertEqual(self.names('C# guide'), ['C# guide.txt'])
+        self.assertEqual(set(self.names('c')), {'C++ notes.txt', 'C# guide.txt', 'cat.txt', 'plan c.txt'})
+        self.assertEqual(self.names('plan c'), ['plan c.txt'])
+        self.assertEqual(self.names('\u6587'), ['\u4e2d\u6587\u4e66.txt']);self.assertEqual(self.names('\u6587\u4e66'), ['\u4e2d\u6587\u4e66.txt'])
+
+    def test_short_words_in_any_alphabet(self):
+        apart = lambda text: unicodedata.normalize('NFD', text)
+        for name in ('ПК.docx', 'мой пк.txt', 'спк.txt', 'Øl.txt', 'øl to.txt', 'ガス料金.pdf', apart('ガス旅行.pdf'), '東京ビル.pdf',
+                     '가격.docx', '年度报告.docx', 'Я и ты.txt', 'x.txt', 'box.txt', 'Plan B/costs.txt'):self.add(name)
+        self.update()
+        for query, names in (('ПК', {'ПК.docx', 'мой пк.txt'}), ('пк', {'ПК.docx', 'мой пк.txt'}), ('Øl', {'Øl.txt', 'øl to.txt'}),
+                ('øl', {'Øl.txt', 'øl to.txt'}), ('ガス', {'ガス料金.pdf', 'ガス旅行.pdf'}), (apart('ガス'), {'ガス料金.pdf', 'ガス旅行.pdf'}),
+                ('ビル', {'東京ビル.pdf'}), ('가격', {'가격.docx'}), ('报告', {'年度报告.docx'}), ('告', {'年度报告.docx'}), ('я', {'Я и ты.txt'}),
+                ('X', {'x.txt'}), ('plan b', {'Plan B', 'costs.txt'}), ('ガス 旅行', {'ガス旅行.pdf'}), ('q', set())):
+            with self.subTest(query):
+                self.assertEqual({unicodedata.normalize('NFC', name) for name in self.names(query)}, names)
+        (self.root/'ПК.docx').unlink();self.add('new.txt');self.update()
+        self.assertEqual(self.names('пк'), ['мой пк.txt'])
+
+    def test_a_document_saved_in_place_is_noticed(self):
+        note = self.add('note.txt', 'before');os.utime(note, (1e9, 1e9));self.update();self.read()
+        note.write_text('albatross');self.update();self.read()
+        self.assertEqual(self.names('albatross'), ['note.txt'])
+        self.assertEqual(self.names('note', modified='today'), ['note.txt'])
 
     def test_updates_follow_new_changed_moved_and_deleted_files(self):
         old = self.add('Trips/Rome plan.txt');self.update()

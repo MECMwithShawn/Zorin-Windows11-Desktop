@@ -52,7 +52,7 @@ def focus(title='^Axentra SnippingTool'):
     x('windowfocus','--sync',wid);return wid
 # Serve the permission-mediated screenshot protocol on this private session only.
 portal_bus=dbus.SessionBus();portal_name=dbus.service.BusName('org.freedesktop.portal.Desktop',portal_bus)
-portal_requests=[];portal_result=[0];request_objects=[]
+portal_requests=[];portal_result=[0];portal_file=[root/'portal.png'];request_objects=[]
 class Request(dbus.service.Object):
     @dbus.service.signal('org.freedesktop.portal.Request',signature='ua{sv}')
     def Response(self,code,results):pass
@@ -62,7 +62,8 @@ class Portal(dbus.service.Object):
         assert options['interactive']
         path='/org/freedesktop/portal/desktop/request/'+sender[1:].replace('.','_')+'/'+str(options['handle_token'])
         request=Request(portal_bus,path);request_objects.append(request);portal_requests.append(dict(options))
-        GLib.timeout_add(100,lambda:(request.Response(portal_result[0],{'uri':(root/'portal.png').as_uri()}),False)[1])
+        if portal_file[0]!=root/'portal.png':portal_picture.savev(str(portal_file[0]),'png',[],[])  # like GNOME, which saves each snip itself
+        GLib.timeout_add(100,lambda:(request.Response(portal_result[0],{'uri':portal_file[0].as_uri()}),False)[1])
         return path
 portal=Portal(portal_bus,'/org/freedesktop/portal/desktop')
 portal_picture=GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB,False,8,123,77);portal_picture.fill(0x3399ddff);portal_picture.savev(str(root/'portal.png'),'png',[],[])
@@ -98,7 +99,7 @@ try:
         Path(output).mkdir(parents=True,exist_ok=True)
         Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(),int(geometry['X']),int(geometry['Y']),int(geometry['WIDTH']),int(geometry['HEIGHT'])).savev(str(Path(output)/'idle.png'),'png',[],[])
     key('alt+m');wait(lambda:node('Window mode'));key('Escape')
-    capture('rect');drag([(130,150),(300,230),(400,300)])
+    capture('rect');drag([(130,150),(300,230),(400,300)]);pump(.4);assert node('Capture cancelled.') is None
     p=copied();assert(p.get_width(),p.get_height())==(270,150)
     before=bytes(p.get_pixels())
     # Draw a pen stroke on the fitted image in the real editor.
@@ -155,6 +156,20 @@ try:
     wait(lambda:child.poll() is not None);wait(lambda:node('Capture cancelled.'))
     assert copied().get_width()==123
     print('PASS cancelled delay and Wayland portal consent, image response, cancellation and previous-image retention')
+    # GNOME's picker saves a file as well. Each snip must end up on disk once, or not at all when automatic saving is off.
+    portal_result[0]=0;shots=root/'Pictures/Screenshots';other=root/'Pictures/GNOME';shots.mkdir(parents=True,exist_ok=True);other.mkdir()
+    def snip(file):
+        n=len(portal_requests);portal_file[0]=file;child=subprocess.Popen([str(binary),'--capture']);pump(.15)
+        if node('Discard'):click('Discard')
+        wait(lambda:len(portal_requests)>n);wait(lambda:child.poll() is not None);pump(.6)
+    settings=root/'config/axentra-snipping/settings.ini'
+    snip(shots/'off.png');assert copied().get_width()==123;assert not list(shots.iterdir()) and (root/'portal.png').exists()
+    proc.terminate();proc.wait(timeout=3);settings.write_text('[Capture]\nautosave=true\nautocopy=false\n')
+    proc=subprocess.Popen([str(binary)],env=dict(os.environ,XDG_SESSION_TYPE='wayland'),stdout=log,stderr=log);focus();wait(lambda:node('GNOME picker'))
+    snip(shots/'same.png');assert [f.name for f in shots.iterdir()]==['same.png'];assert node(f'Saved original to {shots}/same.png')
+    snip(other/'elsewhere.png');assert not list(other.iterdir()) and len(list(shots.iterdir()))==2
+    snip(root/'portal.png');assert (root/'portal.png').exists() and len(list(shots.iterdir()))==3  # an older file isn't ours to move
+    print('PASS one saved file for each snip from the GNOME picker, and none with automatic saving off')
 
 finally:
     if sys.exc_info()[0]:

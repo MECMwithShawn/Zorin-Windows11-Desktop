@@ -6,6 +6,7 @@ folders and excluded folders are never recorded.
 """
 import argparse
 import fcntl
+import hashlib
 import html
 import json
 import os
@@ -20,10 +21,10 @@ import time
 import unicodedata
 import zipfile
 
-from start_preferences import EXCLUDED_NAMES
+from start_preferences import EXCLUDED_NAMES, excluded
 from thumbnail_cache import beneath, unsafe_mounts
 
-VERSION = 1
+VERSION = 2  # 2: every index is built again once, without words left behind by an earlier version.
 FULL_SECONDS = 24 * 3600
 BATCH = 4000
 # Finding one of these marks a programming project. Its thousands of source and
@@ -59,9 +60,10 @@ CREATE INDEX files_kind ON files(kind, project, mtime);
 CREATE INDEX files_ext ON files(ext, project, mtime);
 CREATE TABLE contents(id INTEGER PRIMARY KEY, mtime REAL NOT NULL, size INTEGER NOT NULL);
 CREATE VIRTUAL TABLE names USING fts5(text, content='', contentless_delete=1, detail=none, tokenize='trigram');
-CREATE VIRTUAL TABLE words USING fts5(text, content='', contentless_delete=1, tokenize='porter unicode61 remove_diacritics 2',
-                                      prefix='3');
 '''
+WORDS_TABLE = '''CREATE VIRTUAL TABLE words USING fts5(text, content='', contentless_delete=1,
+                                                      tokenize='porter unicode61 remove_diacritics 2', prefix='3')'''
+SCHEMA += WORDS_TABLE + ';'
 
 
 def location():
@@ -82,6 +84,31 @@ def indexed_text(name, directory):
 def extension(name):
     stem, dot, ext = name.rpartition('.')
     return ext.casefold() if dot and stem and len(ext) <= 12 else ''
+
+
+def damage_note(path=None):
+    return Path(path or location()).with_suffix('.damaged')
+
+
+def damaged(error):
+    """True when the index itself is broken, rather than busy, locked or out of space."""
+    return isinstance(error, sqlite3.DatabaseError) and (not isinstance(error, sqlite3.OperationalError)
+        or getattr(error, 'sqlite_errorcode', 0) & 0xff in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB))
+
+
+def report(error, path=None):
+    """Have the next update build the index again if this error means it is damaged."""
+    if damaged(error):
+        try:
+            damage_note(path).touch()
+        except OSError:
+            pass
+
+
+def discard(path):
+    for suffix in ('', '-wal', '-shm'):
+        Path(str(path) + suffix).unlink(missing_ok=True)
+    damage_note(path).unlink(missing_ok=True)
 
 
 def connect(path=None, readonly=False):
@@ -120,8 +147,7 @@ def writer(path=None):
         raise  # Busy or a full disk: keep what is there.
     except sqlite3.DatabaseError:
         pass
-    for suffix in ('', '-wal', '-shm'):
-        Path(str(path) + suffix).unlink(missing_ok=True)
+    discard(path)
     return connect(path)
 
 
@@ -217,6 +243,27 @@ class Indexer:
         self.commit()
         return folders, project
 
+    def edited(self):
+        """Saving over a file leaves its folder unchanged, so look at the user's documents themselves."""
+        blocked = [Path(p) for p in self.blocked]
+        rows = self.db.execute('''SELECT f.id,d.path,f.name,f.size,f.mtime FROM files f JOIN dirs d ON d.id=f.dir
+                                  WHERE f.kind=? AND f.project=0''', (KIND_NAMES.index('document'),)).fetchall()
+        outside = {path: beneath(Path(path), blocked) for path in {row[1] for row in rows}}
+        for ident, directory, name, size, mtime in rows:
+            if self.stopped.is_set():
+                break
+            if outside[directory]:
+                continue
+            try:
+                info = os.lstat(os.path.join(directory, name))
+            except OSError:
+                continue
+            if (info.st_size, info.st_mtime) != (size, mtime):
+                self.db.execute('UPDATE files SET size=?,mtime=? WHERE id=?', (info.st_size, info.st_mtime, ident))
+                self.pending += 1
+                self.changes += 1
+                self.commit()
+
     def run(self):
         """Visit new and changed folders. Unchanged ones cost a single stat."""
         known = {path: (ident, mtime, project) for ident, path, mtime, project in
@@ -260,6 +307,8 @@ class Indexer:
                     continue
                 if path in missing or (path not in seen and not beneath(Path(path), blocked)):
                     self.forget(path)
+            if not self.full and not self.scope:
+                self.edited()
         self.commit(True)
         return not self.stopped.is_set()
 
@@ -283,12 +332,14 @@ def document_text(path, ext):
                     with archive.open(item) as member:
                         data = member.read(left)
                     left -= len(data)
-                    parts.append(html.unescape(re.sub(r'<[^>]+>', ' ', data.decode('utf-8', 'ignore').replace('</w:t></w:r><w:r>', ''))))
+                    parts.append(html.unescape(re.sub(r'<[^<>]*>', ' ', data.decode('utf-8', 'ignore').replace('</w:t></w:r><w:r>', ''))))
         return ' '.join(parts)[:WORDS]
 
 
-def read_documents(connection, stopped, available, seconds=None, within=None, blocked=()):
-    """Record the words in the user's documents, newest first."""
+def read_documents(connection, stopped, available, seconds=None, within=None, blocked=(), choices=None):
+    """Record the words in the user's documents, newest first.
+
+    `choices` returns the current search settings, so a folder excluded meanwhile is not read."""
     readable = READABLE if shutil.which('pdftotext') else READABLE - {'pdf'}
     marks = ','.join('?' * len(readable))
     rows = connection.execute(
@@ -300,13 +351,24 @@ def read_documents(connection, stopped, available, seconds=None, within=None, bl
     for count, (ident, path, ext, mtime, size) in enumerate(rows, 1):
         if stopped.is_set() or (deadline and time.monotonic() > deadline):
             break
+        state = choices() if choices else None
+        if state and not state['documentContents']:
+            break
+        if state and excluded(Path(path), state['exclusions']):
+            continue
         try:
             if within and not beneath(Path(path), [within]) or not within and beneath(Path(path), blocked) \
                     or not available(path):
                 continue
             text = document_text(path, ext)
-        except (OSError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile, subprocess.SubprocessError):
-            text = ''
+        except Exception:
+            text = ''  # Damaged files fail in many ways; one must never hold up the rest.
+        connection.execute('BEGIN IMMEDIATE')
+        row = connection.execute("SELECT d.path||'/'||f.name FROM files f JOIN dirs d ON d.id=f.dir WHERE f.id=?", (ident,)).fetchone()
+        state = choices() if choices else None
+        if row != (path,) or state and (not state['documentContents'] or excluded(Path(path), state['exclusions'])):
+            connection.rollback()  # Removed, moved or excluded while it was being read.
+            continue
         connection.execute('DELETE FROM words WHERE rowid=?', (ident,))
         if text.strip():
             connection.execute('INSERT INTO words(rowid,text) VALUES(?,?)', (ident, text))
@@ -315,9 +377,25 @@ def read_documents(connection, stopped, available, seconds=None, within=None, bl
 
 
 def forget_documents(connection):
-    connection.execute("DELETE FROM words WHERE rowid IN (SELECT id FROM contents)")
+    """Erase every recorded word, also from the unused parts of the file."""
+    if not connection.execute('SELECT 1 FROM contents LIMIT 1').fetchone():
+        return
+    connection.execute('PRAGMA secure_delete=ON')
+    connection.execute('BEGIN IMMEDIATE')
+    connection.execute('DROP TABLE words')
+    connection.execute(WORDS_TABLE)
     connection.execute('DELETE FROM contents')
     connection.commit()
+    connection.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+
+
+def scrub(connection):
+    """Removed entries are only marked as removed; merging the lists drops them for good."""
+    connection.execute('PRAGMA secure_delete=ON')
+    for table in ('names', 'words'):
+        connection.execute(f"INSERT INTO {table}({table}) VALUES('optimize')")
+        connection.commit()
+    connection.execute('PRAGMA wal_checkpoint(TRUNCATE)')
 
 
 def configuration(config=None):
@@ -326,6 +404,30 @@ def configuration(config=None):
     from start_preferences import Preferences
     config = Path(config or Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home()/'.config')))/'zorin11-hub')
     return Preferences(config/'search-start.json', [p['path'] for p in place_paths()])
+
+
+def settings_file():
+    return Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home()/'.config')))/'zorin11-hub/search-start.json'
+
+
+class Choices:
+    """The search settings as they are now; read again only after the file changes."""
+    def __init__(self, load=configuration, file=None):
+        self.load, self.file = load, Path(file or settings_file())
+        self.mark, self.preferences = self.stamp(), load()
+
+    def stamp(self):
+        try:
+            info = os.stat(self.file)
+            return info.st_mtime_ns, info.st_ino, info.st_size
+        except OSError:
+            return None
+
+    def __call__(self):
+        mark = self.stamp()
+        if mark != self.mark:
+            self.mark, self.preferences = mark, self.load()
+        return self.preferences.state
 
 
 def update(preferences, path=None, stopped=None, full=False, blocked=None, cloud=None):
@@ -338,31 +440,62 @@ def update(preferences, path=None, stopped=None, full=False, blocked=None, cloud
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return None  # Another update is already running.
-        db = writer(path)
+        work = lambda: _update(preferences, path, stopped, full, blocked, cloud)
+        if cloud:
+            try:
+                return work()
+            except sqlite3.DatabaseError as error:
+                report(error, path)  # The main update owns the file and builds it again.
+                raise
+        if damage_note(path).exists():
+            discard(path)
         try:
-            state = preferences.snapshot()
-            meta = dict(db.execute('SELECT key,value FROM meta'))
-            stamp = 'cloud-full' if cloud else 'full'
-            full = full or time.time() - float(meta.get(stamp, 0)) > FULL_SECONDS
-            roots = preferences.search_roots()
-            blocked = unsafe_mounts() if blocked is None else blocked
-            if cloud:
-                roots = [cloud] if any(beneath(Path(cloud), [Path(r)]) for r in roots) else []
-                blocked = [p for p in blocked if p != Path(cloud)]
-            indexer = Indexer(db, roots, state['exclusions'], stopped, blocked=blocked, full=full,
-                              personal=[Path.home(), *preferences.defaults, *roots], scope=cloud)
-            finished = indexer.run()
-            if finished:
-                now = str(time.time())
-                db.execute('INSERT OR REPLACE INTO meta VALUES(?,?)', ('cloud-ready' if cloud else 'ready', now))
-                if full:
-                    db.execute('INSERT OR REPLACE INTO meta VALUES(?,?)', (stamp, now))
-                db.commit()
-                if indexer.changes > 50000:
-                    db.execute('PRAGMA optimize')
-            return indexer.changes
-        finally:
-            db.close()
+            return work()
+        except sqlite3.DatabaseError as error:
+            if not damaged(error):
+                raise
+            discard(path)
+            return work()
+
+
+def _update(preferences, path, stopped, full, blocked, cloud):
+    db = writer(path)
+    try:
+        state = preferences.snapshot()
+        meta = dict(db.execute('SELECT key,value FROM meta'))
+        stamp = 'cloud-full' if cloud else 'full'
+        full = full or time.time() - float(meta.get(stamp, 0)) > FULL_SECONDS
+        roots = preferences.search_roots()
+        blocked = unsafe_mounts() if blocked is None else blocked
+        if cloud:
+            roots = [cloud] if any(beneath(Path(cloud), [Path(r)]) for r in roots) else []
+            blocked = [p for p in blocked if p != Path(cloud)]
+        # List the folders around a new or removed exclusion again, whether or not they changed.
+        # Only the surrounding folders are kept here, so an excluded name isn't recorded either.
+        around = sorted({str(Path(p).parent) for p in state['exclusions']})
+        mark = hashlib.sha256(json.dumps(sorted(state['exclusions'])).encode()).hexdigest()
+        rearranged = not cloud and meta.get('exclusions') != mark
+        if rearranged:
+            for folder in {*around, *json.loads(meta.get('around', '[]'))}:
+                db.execute('UPDATE dirs SET mtime=0 WHERE path=?', (folder,))
+        indexer = Indexer(db, roots, state['exclusions'], stopped, blocked=blocked, full=full,
+                          personal=[Path.home(), *preferences.defaults, *roots], scope=cloud)
+        finished = indexer.run()
+        if finished:
+            now = str(time.time())
+            db.execute('INSERT OR REPLACE INTO meta VALUES(?,?)', ('cloud-ready' if cloud else 'ready', now))
+            if full:
+                db.execute('INSERT OR REPLACE INTO meta VALUES(?,?)', (stamp, now))
+            if rearranged:
+                db.executemany('INSERT OR REPLACE INTO meta VALUES(?,?)', (('exclusions', mark), ('around', json.dumps(around))))
+            db.commit()
+            if rearranged and 'exclusions' in meta and indexer.changes:
+                scrub(db)
+            if indexer.changes > 50000:
+                db.execute('PRAGMA optimize')
+        return indexer.changes
+    finally:
+        db.close()
 
 
 def units(destination):
@@ -416,18 +549,30 @@ def main():
     stopped = threading.Event()
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stopped.set())
-    preferences = configuration()
+    choices = Choices()
     cloud = None
     if args.cloud:
         from explorer import _onedrive_folder
         cloud = _onedrive_folder()
         if not cloud or cloud not in unsafe_mounts():
             return  # Not set up, or an ordinary folder the normal pass covers.
-    started = time.monotonic()
-    changed = update(preferences, stopped=stopped, full=args.full, cloud=cloud)
-    print(json.dumps(dict(changed=changed, seconds=round(time.monotonic()-started, 2))), flush=True)
-    if args.names_only or stopped.is_set():
-        return
+    # Settings changed while this was running get their own pass, instead of waiting for the next one.
+    for _ in range(5):
+        before = choices.stamp()
+        started = time.monotonic()
+        choices()
+        changed = update(choices.preferences, stopped=stopped, full=args.full, cloud=cloud)
+        print(json.dumps(dict(changed=changed, seconds=round(time.monotonic()-started, 2))), flush=True)
+        if stopped.is_set():
+            return
+        if not args.names_only:
+            documents(choices, stopped, cloud)
+        if stopped.is_set() or choices.stamp() == before:
+            return
+
+
+def documents(choices, stopped, cloud):
+    from file_thumbnails import locally_available
     with open(location().with_suffix('.cloud-documents.lock' if cloud else '.documents.lock'), 'a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -435,11 +580,13 @@ def main():
             return
         connection = writer()
         try:
-            if preferences.snapshot()['documentContents']:
-                from file_thumbnails import locally_available
-                read_documents(connection, stopped, locally_available, within=cloud, blocked=unsafe_mounts())
-            else:
+            if choices()['documentContents']:
+                read_documents(connection, stopped, locally_available, within=cloud, blocked=unsafe_mounts(), choices=choices)
+            if not choices()['documentContents']:
                 forget_documents(connection)
+        except sqlite3.DatabaseError as error:
+            report(error)
+            raise
         finally:
             connection.close()
 

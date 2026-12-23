@@ -89,6 +89,15 @@ class Preferences:
     def __init__(self, file, defaults):
         self.file = Path(file)
         self.defaults = paths(list(defaults))
+        self.load()
+
+    def refresh(self):
+        """Read the file again after another program saved it, such as a restored snapshot."""
+        before = self.state
+        self.load()
+        return self.state != before
+
+    def load(self):
         self.state = dict(roots=self.defaults[:], exclusions=[], recentDocuments=True, style=STYLES[0], tiles={},
                           layout='default', columns=COLUMNS[0], showRecommended=True, tabs=[],
                           transparency=0, corners='style', button='windows11', wholeHome=True, documentContents=True)

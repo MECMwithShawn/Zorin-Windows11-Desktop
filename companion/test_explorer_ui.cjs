@@ -117,5 +117,8 @@ const assert=require('assert/strict');const path=require('path');
  await page.getByRole('slider',{name:'Volume',exact:true}).fill('55');await page.getByRole('slider',{name:'Volume',exact:true}).dispatchEvent('keyup',{key:'ArrowRight'});
  assert.equal(await page.evaluate(()=>window.messages.filter(m=>m.action==='quick-set'&&m.name==='volume').at(-1).value),55);
  await page.getByRole('button',{name:'Do not disturb',exact:true}).click();assert(await page.evaluate(()=>window.messages.some(m=>m.action==='quick-set'&&m.name==='dnd'&&m.value)));
+ // A photo whose name holds bytes that aren't text (old archives, USB sticks) must not blank the window.
+ await page.evaluate(()=>window.receive({type:'state',data:{...window.fileFixture,path:'/odd',title:'odd',entries:[{path:'/odd/caf\udce9.jpg',name:'caf\udce9.jpg',folder:false,symbol:'image',size:9,modified:1,date:'10/17/2026',type:'JPG file'},{path:'/odd/fine.jpg',name:'fine.jpg',folder:false,symbol:'image',size:9,modified:1,date:'10/17/2026',type:'JPG file'}]}}));
+ await page.getByRole('option',{name:/^fine/}).waitFor({timeout:4000});assert.equal(await page.locator('.file-item').count(),2);
  assert.deepEqual(errors,[]);console.log('Explorer and Quick Settings UI passed.');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

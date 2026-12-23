@@ -76,6 +76,20 @@ class AppearanceTests(unittest.TestCase):
         self.assertFalse(model.web_style())
         self.assertFalse(model.center_css())
 
+    def test_damaged_file_is_kept_and_replaced_by_the_defaults(self):
+        for damage in ('{"midnight": tru', '', '[]', '{"accent":"red"}'):
+            with self.subTest(damage=damage), patch.object(model, 'print', create=True) as log:
+                model.CONFIG.write_text(damage)
+                self.assertEqual(model.read(), model.DEFAULT)
+                log.assert_called_once()
+                kept, = self.root.glob(model.DAMAGED+'*')
+                self.assertEqual(kept.read_text(), damage)
+                self.assertFalse(model.CONFIG.exists())
+                model.store(dict(model.DEFAULT, radius=4), model.DEFAULT)
+                self.assertEqual(model.read()['radius'], 4)
+                kept.unlink()
+                model.CONFIG.unlink()
+
     def test_atomic_save_does_not_overwrite_later_changes(self):
         first = dict(model.DEFAULT, future='preserve')
         model.store(first, model.DEFAULT)

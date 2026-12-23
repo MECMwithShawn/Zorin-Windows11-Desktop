@@ -16,6 +16,8 @@ RFKILL = 'org.gnome.SettingsDaemon.Rfkill'
 RFKILL_PATH = '/org/gnome/SettingsDaemon/Rfkill'
 PROFILE_STATE = Path(os.environ.get('ZORIN11_CONFIG_DIR', str(Path.home()/'.config/zorin11-hub')))/'power-profile.json'
 POWER_LOCK = threading.Lock()
+BLUETOOTH = Path('/sys/class/bluetooth')
+POWER_SUPPLY = Path('/sys/class/power_supply')
 
 
 @contextmanager
@@ -23,6 +25,19 @@ def connection(system=True):
     bus = dbus.SystemBus(private=True) if system else dbus.SessionBus(private=True)
     try: yield bus
     finally: bus.close()
+
+
+def bluez_available(bus):
+    """Asking BlueZ starts it. Without an adapter it never starts, and the question waits 25 seconds."""
+    return bus.name_has_owner('org.bluez') or BLUETOOTH.is_dir()
+
+
+def power_supplies():
+    """Batteries and chargers of the PC itself, without those inside a mouse, keyboard or headset."""
+    for supply in POWER_SUPPLY.glob('*'):
+        try: scope = (supply/'scope').read_text().strip()
+        except OSError: scope = ''  # Most laptops do not say.
+        if scope != 'Device': yield supply
 
 
 def power_service(bus):
@@ -139,6 +154,7 @@ def bluetooth_snapshot(objects):
 def connect_bluetooth(ident, connected):
     if type(connected) is not bool or not isinstance(ident, str): raise ValueError('Choose a paired Bluetooth device.')
     with connection() as bus:
+        if not bluez_available(bus): raise ValueError('No Bluetooth adapter is available.')
         manager = dbus.Interface(bus.get_object('org.bluez', '/'), 'org.freedesktop.DBus.ObjectManager')
         objects = manager.GetManagedObjects(timeout=3)
         device = next((d for d in bluetooth_snapshot(objects) if d['id'] == ident), None)

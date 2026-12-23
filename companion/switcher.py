@@ -49,13 +49,14 @@ class AltKeys:
 class Switcher:
     def __init__(self,m):
         self.m=m;self.window=None;self.history=[];self.current_group=None
+        # The timer runs from the first tap until Alt is released, also before the window opens.
         self.awaiting=0;self.timer=0;self.capture_timer=0;self.keys=None;self.grabbed=False
         self.pending_capture=False;self.capture_cursor=0;self.epoch=0
         self.handler=m.windows.screen.connect('active-window-changed',self.active_changed)
         self.active_changed()
 
     def shutdown(self):
-        if self.window:self.m.close(False)
+        if self.timer:self.dismiss()
         self.m.windows.screen.disconnect(self.handler)
 
     def touch(self,key):
@@ -97,13 +98,16 @@ class Switcher:
         self.history=[key for key in self.history if any(e['key']==key for e in entries)]
         return entries
 
-    def show(self,reverse=False):
-        if self.window:self.step(-1 if reverse else 1);return
-        if self.m.desktops.busy:return
+    def show(self,reverse=False,first=False,repeat=False):
+        """One press of Alt+Tab. The GNOME extension marks the first one since Alt went down,
+        and the repeats of a Tab key that is held."""
+        if self.timer and first:self.commit()  # Alt was up in between, but that was not noticed yet.
+        if self.timer:self.step(-1 if reverse else 1);return
+        if repeat or self.m.desktops.busy:return
+        origin=self.m.windows.active();self.m.origin=origin.get_xid() if origin else None
         self.awaiting=0;self.active_changed();self.items=self.entries()
         if not self.items:return
-        origin=self.m.windows.active();self.m.origin=origin.get_xid() if origin else None
-        self.selected=(len(self.items)-1 if reverse else 1)%len(self.items)
+        self.selected=(len(self.items)-1 if reverse else 1)%len(self.items);self.cards=[]
         try:
             self.keys=AltKeys()
             held=self.keys.held()
@@ -112,9 +116,14 @@ class Switcher:
             return
         # A fast tap may finish before the Xfce command reaches the application.
         # Select directly in that case instead of leaving a stranded popup.
-        if not held:
-            self.keys.close();self.keys=None;self.commit();return
-        area=self.m.area(origin);width=min(1160,area[2]-40,48+270*len(self.items))
+        if not held:self.released();return
+        # On GNOME the command arrives at once. Its own switcher also waits this
+        # long before it shows anything, so a fast tap does not flash a window.
+        self.opens=time.monotonic()+(.15 if self.keys.gnome else 0)
+        self.timer=GLib.timeout_add(25,self.tick)
+
+    def open(self):
+        area=self.m.area(self.m.windows.get(self.m.origin));width=min(1160,area[2]-40,48+270*len(self.items))
         columns=max(1,min(4,(width-48)//250))
         height=min(600,area[3]-40,130+218*((len(self.items)+columns-1)//columns))
         win,box=self.m.shell('Switch windows',width,height,area)
@@ -137,7 +146,6 @@ class Switcher:
         box.pack_end(label('Release Alt to switch   ·   Shift + Tab to go back   ·   Esc to cancel','z11-muted'),False,False,0)
         win.show_all();win.present();self.highlight()
         self.grab_deadline=time.monotonic()+.6
-        self.timer=GLib.timeout_add(25,self.tick)
         self.capture_timer=GLib.timeout_add(180,self.capture)
 
     def destroyed(self,*_):
@@ -150,22 +158,38 @@ class Switcher:
         if self.keys:self.keys.close();self.keys=None
         self.cards=[];self.drawings=[]
 
+    def dismiss(self):
+        waiting=not self.window
+        self.m.close(False)
+        if waiting:self.destroyed()
+
     def alt_held(self):
         try:return self.keys.held()
         except (GLib.Error,RuntimeError,OSError,ValueError,TypeError):
             # Losing the bridge must cancel, not select another window.
-            self.m.close(False)
+            self.dismiss()
             return None
 
+    def released(self):
+        # Taps made before the release can still be waiting to be read. They count too.
+        if self.timer:GLib.source_remove(self.timer)
+        def finish():
+            self.timer=0;self.commit();return False
+        self.timer=GLib.idle_add(finish)
+
     def check_release(self):
-        if self.window and self.keys and self.alt_held() is False:self.commit()
+        if self.window and self.keys and self.alt_held() is False:self.released()
         return False
 
     def tick(self):
-        if not self.window:return False
         held=self.alt_held()
         if held is None:return False
-        if not held:self.timer=0;self.commit();return False
+        if not held:self.released();return False
+        if not self.window:
+            if time.monotonic()<self.opens:return True
+            try:self.open()
+            except Exception:self.dismiss();raise
+            return True
         from gnome_bridge import active as is_gnome
         if is_gnome():return True  # Shell owns Alt+Tab; poll native modifier release.
         if not self.grabbed:
@@ -179,7 +203,9 @@ class Switcher:
     def key(self,win,event):
         key=event.keyval
         if key in (Gdk.KEY_Tab,Gdk.KEY_ISO_Left_Tab):
-            self.step(-1 if event.state&Gdk.ModifierType.SHIFT_MASK else 1);return True
+            # GNOME sends each step itself. Here it is only Xwayland repeating a held key, far too fast.
+            if not self.keys.gnome:self.step(-1 if event.state&Gdk.ModifierType.SHIFT_MASK else 1)
+            return True
         if key in (Gdk.KEY_Left,Gdk.KEY_Right,Gdk.KEY_Up,Gdk.KEY_Down):
             self.step({Gdk.KEY_Left:-1,Gdk.KEY_Right:1,Gdk.KEY_Up:-self.columns,Gdk.KEY_Down:self.columns}[key]);return True
         if key in (Gdk.KEY_Return,Gdk.KEY_KP_Enter):self.commit();return True
@@ -197,7 +223,7 @@ class Switcher:
 
     def commit(self,index=None):
         if index is not None:self.selected=index
-        entry=self.items[self.selected];self.m.close(False)
+        entry=self.items[self.selected];self.dismiss()
         kind,value=entry['key']
         if kind=='group':
             live=next((g for g in self.m.groups if g.token==value),None)

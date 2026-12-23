@@ -10,10 +10,18 @@ here=$(cd "$(dirname "$0")" && pwd)
 dest="$HOME/.local/share/zorin11-hub/yubikey"
 autostart="$HOME/.config/autostart/zorin11-yubikey-keyring.desktop"
 
-# Login apps that read the keyring. Each waits for the YubiKey unlock (180 s at most) so it
-# doesn't pop GNOME's password box first. alienware-rdp is a system unit running as this user.
-wait_units=(axentra-onedrive axentra-onedrive-tray messages-service blueferry)
-wait_system_units=(alienware-rdp)
+# Services of yours that read the keyring at sign-in. Each waits for the YubiKey unlock (180 s at
+# most) so it doesn't pop GNOME's password box first. List them, one per line, in this file; put
+# "system:" before a system unit that runs as you.
+waits_file="${XDG_CONFIG_HOME:-$HOME/.config}/zorin11-hub/yubikey-wait-units"
+wait_units=() wait_system_units=()
+if [ -r "$waits_file" ]; then
+    while read -r unit || [ -n "$unit" ]; do  # The last line may lack its line break.
+        unit="${unit%.service}"
+        [[ "${unit#system:}" =~ ^[A-Za-z0-9@_.-]+$ ]] || continue
+        case "$unit" in system:*) wait_system_units+=("${unit#system:}") ;; *) wait_units+=("$unit") ;; esac
+    done < "$waits_file"
+fi
 dropin=zorin11-yubikey-wait.conf
 
 write_dropin() {  # <unit dir> <unit> [sudo]
@@ -28,23 +36,28 @@ write_dropin() {  # <unit dir> <unit> [sudo]
 install_waits() {
     local unit
     for unit in "${wait_units[@]}"; do
-        [ "$(systemctl --user show "$unit" -p LoadState --value)" = loaded ] &&
+        if [ "$(systemctl --user show "$unit" -p LoadState --value)" = loaded ]; then
             write_dropin "$HOME/.config/systemd/user" "$unit"
+        fi
     done
     systemctl --user daemon-reload
+    [ ${#wait_system_units[@]} -gt 0 ] || return 0
     for unit in "${wait_system_units[@]}"; do
-        [ "$(systemctl show "$unit" -p LoadState --value)" = loaded ] &&
+        if [ "$(systemctl show "$unit" -p LoadState --value)" = loaded ]; then
             write_dropin /etc/systemd/system "$unit" sudo
+        fi
     done
     sudo systemctl daemon-reload
 }
 
 remove_waits() {
-    local unit
-    for unit in "${wait_units[@]}"; do rm -f "$HOME/.config/systemd/user/$unit.service.d/$dropin"; done
+    # Whatever is listed now, take every wait back out.
+    rm -f "$HOME"/.config/systemd/user/*.service.d/"$dropin"
     systemctl --user daemon-reload
-    for unit in "${wait_system_units[@]}"; do sudo rm -f "/etc/systemd/system/$unit.service.d/$dropin"; done
-    sudo systemctl daemon-reload
+    if compgen -G "/etc/systemd/system/*.service.d/$dropin" >/dev/null; then
+        sudo rm -f /etc/systemd/system/*.service.d/"$dropin"
+        sudo systemctl daemon-reload
+    fi
 }
 
 if [ "${1:-}" = uninstall ]; then

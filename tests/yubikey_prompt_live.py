@@ -25,6 +25,16 @@ with open(os.environ['FAKE_LOG'],'a') as log:log.write(json.dumps({'rc':rc})+'\n
 sys.exit(rc)
 '''
 
+# Any program can open a prompt that claims to be for the keyring.
+IMPOSTER='''
+import gi
+gi.require_version("Gcr","4")
+from gi.repository import Gcr
+prompt=Gcr.SystemPrompt.open(10,None)
+prompt.set_message("Unlock Keyring");prompt.set_description("The password for “One” is needed.")
+print("got",prompt.password(None),flush=True)
+'''
+
 def session(temp,output):
     from gi.repository import Gio,GLib
     sys.path.insert(0,str(ROOT/'yubikey'))
@@ -71,11 +81,12 @@ def session(temp,output):
             ku.save_config({'version':1,'rp':ku.RP,'credential':ku.b64(b'id'),'salt':ku.b64(b's'*32),
                             'keyrings':{p:{'label':l,**ku.seal(key,p,pw)} for p,(l,pw) in sealed.items()}})
         configure({one:('One',b'pw-one'),two:('Two',b'pw-two')})
+        assert ku.desktop_prompt_ready(10),'the extension follows who opens prompts'
         # An app asks first: GNOME's prompt, our touch, both set-up keyrings open.
         lock(one,two,other)
         assert k.prompt_unlock([one],timeout=20),'the prompt completed'
         assert not k.locked(one) and not k.locked(two),'One by the prompt, Two by the helper'
-        runs=helper_runs();assert len(runs)==2 and '“One”' in runs[0]['argv'][-1] and runs[1]['rc']==0,runs
+        runs=[r for r in helper_runs() if r.get('argv')!=['watch']];assert len(runs)==2 and '“One”' in runs[0]['argv'][-1] and runs[1]['rc']==0,runs
         print('An app asking first: GNOME prompt filled after a touch; both keyrings open',flush=True)
         # A keyring that isn't set up keeps the normal prompt.
         log_path.write_text('');lock(one,two,other)
@@ -83,9 +94,18 @@ def session(temp,output):
         assert not k.prompt_unlock([other],timeout=4) and k.locked(other)
         runs=helper_runs();assert runs[-1]['rc']==3 and time.monotonic()-started>=3.5,runs
         print('Another keyring: left to typing',flush=True)
+        # A program that isn't the keyring service gets no touch, even while a real prompt waits.
+        log_path.write_text('');lock(one,two,other)
+        imposter=subprocess.Popen(['/usr/bin/python3','-c',IMPOSTER],stdout=subprocess.PIPE,text=True)
+        time.sleep(1.5)
+        assert not k.prompt_unlock([one],timeout=4) and k.locked(one)
+        imposter.terminate();said=imposter.communicate()[0]
+        assert 'pw-one' not in said and not any('password' in r.get('argv',[]) for r in helper_runs()),(said,helper_runs())
+        assert k.prompt_unlock([one],timeout=20) and not k.locked(one),'the real prompt still works afterwards'
+        print('A prompt from another program: no YubiKey, no password',flush=True)
         # A stale saved password is tried once, then left to typing (no loop).
         configure({one:('One',b'not-it'),two:('Two',b'pw-two')})
-        log_path.write_text('')
+        log_path.write_text('');lock(one,two,other)
         assert not k.prompt_unlock([one],timeout=5) and k.locked(one)
         assert sum('argv' in r for r in helper_runs())==1,helper_runs()
         print('Stale password: tried once, then typing',flush=True)

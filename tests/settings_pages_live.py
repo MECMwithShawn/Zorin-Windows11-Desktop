@@ -72,6 +72,15 @@ def evaluate(code):
     return results[0]
 
 
+def opacity(x, y):
+    """How solid the window itself is at this place, below the page."""
+    import cairo
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, win.get_allocated_width(), win.get_allocated_height())
+    win.clear_background(win, cairo.Context(surface))
+    surface.flush()
+    return surface.get_data()[y*surface.get_stride() + x*4 + 3]
+
+
 def shot(name):
     target = os.environ.get('ZORIN11_TEST_OUTPUT')
     if target:
@@ -177,6 +186,8 @@ for page, key in PANELS.items():
     rect = ui.panel.get_allocation()
     x, y = ui.panel.translate_coordinates(win, 0, 0)
     assert x > 180 and y > 55 and rect.width > 400, (page,x,y,rect.width)
+    # WebKit can leave holes here without 3D graphics. The desktop must not show through.
+    assert opacity(x+5, y+5) == opacity(x+rect.width-5, y+rect.height-5) == 255 and opacity(2, 2) == 0, page
     view = ui.scroll.get_child().get_child()
     assert not isinstance(view, Gtk.Label), (key,view.get_text())
     assert win.get_title()=='Settings' and not hub.errors, hub.errors
@@ -193,6 +204,7 @@ wait(lambda: ui.current=='privacy')
 win.send(dict(type='show',page='home'))
 wait(lambda: ui.active=='home' and not ui.panel.get_mapped())
 assert ui.current is None and not ui.scroll.get_child() and not hub.errors, hub.errors
+assert opacity(400, 300) == 0
 pump(.5)
 shot('home-small')
 win.destroy()

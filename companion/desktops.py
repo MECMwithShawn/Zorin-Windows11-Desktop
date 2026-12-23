@@ -11,6 +11,13 @@ import uuid
 from gi.repository import Wnck, GLib
 from windowing import WindowRef
 
+UNFINISHED='The window manager did not finish the desktop change. Your apps remain open.'
+
+
+def explain(error):
+    """Messages written for the user are ValueErrors. Any other error is a technical one."""
+    return str(error) if isinstance(error,ValueError) else UNFINISHED
+
 
 class Desktops:
     def __init__(self, multitasking):
@@ -113,13 +120,14 @@ class Desktops:
         deadline=time.monotonic()+8
         def poll():
             if self.stopped:return False
+            reason=UNFINISHED
             try:
-                self.screen.force_update()
-                if condition():success();return False
+                try:self.screen.force_update();ready=condition()
+                except GLib.Error:ready=False  # The Shell is busy for a moment. Ask again.
+                if ready:success();return False
                 if time.monotonic()<deadline:return True
-                failure('The window manager did not finish the desktop change. Your apps remain open.')
-            except Exception as error:failure(str(error))
-            return False
+            except Exception as error:reason=explain(error)
+            failure(reason);return False
         GLib.timeout_add(60,poll)
 
     def count(self,value,success,failure):
@@ -131,18 +139,28 @@ class Desktops:
             code="import compizconfig; c=compizconfig.Context(); c.Plugins['core'].Screen['hsize'].Value=int(__import__('sys').argv[1]); c.Write()"
             def task():subprocess.run(['/usr/bin/python3','-c',code,str(value)],env=env,capture_output=True,timeout=6,check=True)
             self.m.hub.background(task,requested,lambda e:failure(str(e)))
-        else:self.screen.change_workspace_count(value);requested()
+        else:
+            # A busy Shell still does this after a timeout, so the result decides and not the answer.
+            try:self.screen.change_workspace_count(value)
+            except GLib.Error:pass
+            requested()
 
-    def begin(self,done):
-        if self.busy:done('A desktop change is already in progress.',None);return False
+    def begin(self,done,change):
+        if self.busy:done('A desktop change is already in progress.',None);return
         if self.compiz and self.dimensions()[3]!=1:
-            done('Creating, closing and reordering desktops use a single row. Set vertical size to 1 in Compiz first; switching and moving windows still work.',None);return False
-        self.busy=True;return True
+            done('Creating, closing and reordering desktops use a single row. Set vertical size to 1 in Compiz first; switching and moving windows still work.',None);return
+        def fail(error):self.busy=False;self.changed();done(error,None)
+        self.busy=True
+        # Alt+Tab waits while this is set, so it must be cleared whatever goes wrong.
+        try:change(fail)
+        except Exception as error:fail(explain(error))
 
-    def create(self,done,move_xid=None):
-        if not self.begin(done):return
+    def create(self,done,move_xid=None):self.begin(done,lambda fail:self.start_create(done,fail,move_xid))
+    def remove(self,index,done):self.begin(done,lambda fail:self.start_remove(index,done,fail))
+    def reorder(self,source,target,done):self.begin(done,lambda fail:self.start_reorder(source,target,done,fail))
+
+    def start_create(self,done,fail,move_xid):
         items=self.items();index=len(items);names=[d['name'] for d in items];identities=[d['uid'] for d in items]+[uuid.uuid4().hex]
-        def fail(error):self.busy=False;done(error,None)
         if index>=32:fail('You can use up to 32 desktops.');return
         number=1
         while f'Desktop {number}' in names:number+=1
@@ -155,10 +173,8 @@ class Desktops:
             done(None,index)
         self.count(index+1,finish,fail)
 
-    def remove(self,index,done):
-        if not self.begin(done):return
+    def start_remove(self,index,done,fail):
         items=self.items();n=len(items);current=self.current()
-        def fail(error):self.busy=False;done(error,None)
         if n<=1:fail('Keep at least one desktop.');return
         if not 0<=index<n:fail('That desktop no longer exists.');return
         def destination(old):return max(0,index-1) if old==index else old-1 if old>index else old
@@ -168,29 +184,36 @@ class Desktops:
         # desktop/panel surfaces and windows explicitly present everywhere.
         refs=[WindowRef(self.windows,w.get_xid()) for w in self.screen.get_windows()
               if w.get_window_type() not in (Wnck.WindowType.DESKTOP,Wnck.WindowType.DOCK)]
-        pending=[]
-        try:
-            for w in refs:
-                old=self.desktop_for(w)
-                if old is not None and destination(old)!=old:
-                    pending.append((w.get_xid(),destination(old)));self.move(w.get_xid(),destination(old))
-        except ValueError as error:fail(str(error));return
+        # Decide every move before the first one. A dialog follows its window, so reading its
+        # desktop again halfway would move both once too often.
+        plan=[]
+        for w in refs:
+            old=self.desktop_for(w)
+            if old is not None and destination(old)!=old:plan.append((w.get_xid(),old,destination(old)))
+        def relocate(back=False):
+            for xid,old,new in plan:
+                try:self.move(xid,old if back else new)
+                except (ValueError,GLib.Error):pass  # Closed meanwhile. moved() checks the others.
         def moved():
             live={w.get_xid() for w in self.screen.get_windows()}
-            return all(xid not in live or self.desktop_for(WindowRef(self.windows,xid))==dest for xid,dest in pending)
+            return all(xid not in live or self.desktop_for(WindowRef(self.windows,xid)) in (None,new) for xid,_,new in plan)
+        def rollback(error):
+            # The desktop stays, so everything goes back to where it was.
+            try:
+                if len(self.items())==n:relocate(back=True);self.switch(current)
+            except Exception:error+=' Some windows could not be returned to their original desktop.'
+            fail(error)
         def finish():
             self.remember_names(names,identities);self.busy=False;self.changed();done(None,target)
         def shrink():
             if len(self.items())!=n:
                 fail('The desktop layout changed in another tool. Your apps remain open; try again.');return
             self.switch(target)
-            self.wait(lambda:self.current()==target,lambda:self.count(n-1,finish,fail),fail)
-        self.wait(moved,shrink,fail)
+            self.wait(lambda:self.current()==target,lambda:self.count(n-1,finish,rollback),rollback)
+        relocate();self.wait(moved,shrink,rollback)
 
-    def reorder(self,source,target,done):
-        if not self.begin(done):return
+    def start_reorder(self,source,target,done,fail):
         items=self.items();n=len(items);current=self.current()
-        def fail(error):self.busy=False;self.changed();done(error,None)
         if not 0<=source<n or not 0<=target<n:fail('That desktop no longer exists.');return
         if source==target:self.busy=False;done(None,target);return
         order=list(range(n));order.insert(target,order.pop(source))
@@ -235,5 +258,5 @@ class Desktops:
             def activated():self.busy=False;self.changed();done(None,target)
             self.wait(lambda:self.current()==destination[current],activated,fail)
         try:relocate(True)
-        except Exception as error:rollback(str(error));return
+        except Exception as error:rollback(explain(error));return
         self.wait(moved,finish,rollback)

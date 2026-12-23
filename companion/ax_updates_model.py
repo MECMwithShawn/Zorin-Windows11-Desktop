@@ -10,7 +10,7 @@ import subprocess
 from urllib import request
 from urllib.error import HTTPError
 
-from ax_health import _read, _load, _stamp, update_events
+from ax_health import _read, _read_end, _load, _stamp, update_events
 
 HOME = Path.home()
 HUB = HOME / '.local/share/zorin11-hub'
@@ -240,7 +240,7 @@ def guard_status():
 
 def history():
     runs = _load(Path('/var/lib/axentra-update-agent/history.json'), list)
-    log = _read(Path('/var/log/apt/history.log'), 1024 * 1024)
+    log = _read_end(Path('/var/log/apt/history.log'), 1024 * 1024)
     rows = sorted(update_events(runs, log), reverse=True)
     return '\n'.join(f'{stamp[:16]}   ·   {source}   ·   {_clean(body)}'
                      for stamp, _, source, body, _ in rows[:5]) or 'No readable APT or scheduler events.'

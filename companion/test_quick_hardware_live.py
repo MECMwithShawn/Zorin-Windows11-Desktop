@@ -108,7 +108,7 @@ hub=SimpleNamespace(status={},quick_busy=False,status_generation=0,settings_busy
 def update():
     data=dict(hub.status,mode='quick',busy=hub.quick_busy,quickTiles=hub.store.state.get('quick_tiles',list(quick_controls.TILES))) if surface.mode=='quick' else dict(hub.settings_data,mode='settings',busy=hub.settings_busy)
     send(dict(type='state',data=data))
-surface=SimpleNamespace(mode='quick',send=send,update=update,get_visible=lambda:False)
+surface=SimpleNamespace(mode='quick',send=send,update=update,get_visible=lambda:False,pages=SimpleNamespace(handle=lambda message:False))
 hub.quick=surface;hub.surfaces={'quick':surface,'settings':surface};hub.update_settings_surface=update
 hub.accept_status=lambda data:(setattr(hub,'status',data),update())
 for name in ('quick_change','quick_action','settings_change','settings_action'):

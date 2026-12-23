@@ -6,6 +6,7 @@ import time
 
 from gi.repository import Gdk, Gtk, GLib
 
+import accessible_appearance
 import ax_health
 import hardware_settings
 import ax_midnight
@@ -17,6 +18,13 @@ from unified_search import CATALOG
 
 ROUTES = frozenset(item[0] for item in CATALOG['sections'] + CATALOG['subpages'])
 OVERVIEW = {'home', 'diagnostics', 'performance'}
+# The background of .settings-shell in the page, in each of its looks.
+BEHIND = b"""
+box { background: linear-gradient(125deg, #202329, #202020 48%); }
+box.z11-midnight { background: linear-gradient(125deg, #223a50, #1f3347 48%, #192a3b); }
+box.z11-solid { background: #203448; }
+box.z11-high-contrast { background: #000; }
+"""
 
 
 class Navigation:
@@ -87,6 +95,11 @@ class SettingsPages(PageHost):
         self.panel.set_no_show_all(True)
         self.overlay.add_overlay(self.panel)
         self.bounds = None
+        self.behind = Gtk.Box()  # Never shown. It only carries the colors for paint_behind.
+        css = Gtk.CssProvider()
+        css.load_from_data(BEHIND)
+        self.behind.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        accessible_appearance.configure_native(self.behind)
         self.icons = SettingsIcons(self)
         self.spinner = Gtk.Spinner()
         self.note = Gtk.Revealer()
@@ -127,6 +140,7 @@ class SettingsPages(PageHost):
 
     def close(self, *_):
         GLib.source_remove(self.timer)
+        self.behind.destroy()
         super().close()
 
     def private(self):
@@ -169,6 +183,20 @@ class SettingsPages(PageHost):
         self.bounds = bounds
         self.overlay.queue_resize()
         self.panel.show()
+
+    def paint_behind(self, cr):
+        """Paint the page's background below a native page. Without 3D graphics WebKit can leave part of
+        the page unpainted when a native control changes, and the desktop would show through there."""
+        if not self.panel.get_mapped():
+            return
+        x, y = self.panel.translate_coordinates(self.window, 0, 0)
+        rect = self.panel.get_allocation()
+        cr.save()
+        cr.rectangle(x, y, rect.width, rect.height)
+        cr.clip()
+        Gtk.render_background(self.behind.get_style_context(), cr, 0, 0,
+                              self.window.get_allocated_width(), self.window.get_allocated_height())
+        cr.restore()
 
     def leave(self):
         self.panel.hide()

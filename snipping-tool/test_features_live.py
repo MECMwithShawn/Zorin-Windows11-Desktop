@@ -45,6 +45,12 @@ def node(name):
         except Exception:pass
 def click(name):
     n=wait(lambda:node(name));r=n.get_component_iface().get_extents(Atspi.CoordType.SCREEN);x('mousemove',r.x+r.width//2,r.y+r.height//2);x('click',1);pump()
+def press(name):
+    """Click it if it is still there: a dialog can close between looking and clicking."""
+    n=node(name)
+    try:r=n and n.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
+    except Exception:return
+    if r and r.x>=0 and r.width>0:x('mousemove',r.x+r.width//2,r.y+r.height//2);x('click',1);pump()
 def x(*args):return subprocess.check_output(['xdotool',*map(str,args)],text=True).strip()
 def key(*keys):x('key','--clearmodifiers',*keys);pump()
 def focus(title='^Axentra SnippingTool'):
@@ -102,7 +108,7 @@ def pixel(p,x,y):
     b=p.get_pixels();o=y*p.get_rowstride()+x*p.get_n_channels();return tuple(b[o:o+3])
 def save_dialog(name,path):
     click('Save as');wait(lambda:node(name));key('ctrl+l');key('ctrl+a');x('type','--clearmodifiers',str(path));key('Return');pump(.2)
-    if node('Save'):click('Save')
+    press('Save')
     wait(path.exists)
 try:
     focus();command('--capture','--mode','rect');wait(lambda:node('Snipping selection'));key('Right','shift+Right','Return');pump(.4)
@@ -131,11 +137,11 @@ try:
     # Record an actual private X11 region and validate the resulting video.
     child=subprocess.Popen([str(binary),'--record']);pump(.15)
     if node('Discard'):click('Discard')
-    wait(lambda:child.poll() is not None);wait(lambda:node('Snipping selection'));drag([(20,20),(220,170)])
+    wait(lambda:child.poll() is not None);wait(lambda:node('Snipping selection'));drag([(20,20),(220,170)]);wait(lambda:node('Start recording'));assert node('Capture cancelled.') is None
     click('Start recording');pump(5.5);command('--stop');wait(lambda:node('▶ Play recording'),timeout=20)
     guard=root/'keep.mp4';guard.write_bytes(b'keep original')
     click('Save as');wait(lambda:node('Save recording'));key('ctrl+l');key('ctrl+a');x('type','--clearmodifiers',str(root/'keep'));key('Return');pump(.2)
-    if node('Save'):click('Save')
+    press('Save')
     wait(lambda:node('Replace'));key('Escape');pump(.2);assert guard.read_bytes()==b'keep original'
     save_dialog('Save recording',root/'recording.mp4')
     data=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(root/'recording.mp4')],text=True));video=next(s for s in data['streams'] if s['codec_type']=='video')

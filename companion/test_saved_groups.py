@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from saved_groups import Recipes,validate,identify,matches_member
 from types import SimpleNamespace
+from unittest.mock import patch
 
 
 def members():return [dict(app='one.desktop',**{'class':'One'},rect=[0,0,.5,1]),dict(app='two.desktop',**{'class':'Two'},rect=[.5,0,.5,1])]
@@ -46,6 +47,34 @@ class RecipeTests(unittest.TestCase):
             data['groups'][0]['members'][0][field]=value
             with self.assertRaises(ValueError):validate(data)
         with self.assertRaises(ValueError):validate({'version':2,'groups':[]})
+
+    def test_full_list_drops_the_oldest_unasked_group_only(self):
+        apps={i:SimpleNamespace(get_display_name=lambda n=n:n) for i,n in (('one.desktop','One'),('two.desktop','Two'))}
+        def group(i):
+            rows=members();rows[0]['rect']=[0,0,(i+1)/100,1];return rows
+        with tempfile.TemporaryDirectory() as root,patch('saved_groups.catalog',return_value=apps):
+            store=Recipes(Path(root)/'snap-groups.json')
+            named=store.put(group(0),name='Work')
+            kept=store.put(group(1),name='One + Two')  # Saved by the user under the name Snap Assist would give.
+            renamed=store.put(group(2),name='One + Two',automatic=True);store.rename(renamed,'Writing')
+            layout=store.put([dict(app='one.desktop',**{'class':'One'},state='normal',rect=[0,0,1,1],
+                                   monitor=dict(index=0,model='',manufacturer='',area=[0,0,9,9]))],name='Desk',kind='layout')
+            oldest=store.put(group(3),name='One + Two',automatic=True)
+            old_format=store.put(group(4),name='One + Two',automatic=True);old_named=store.put(group(5),name='Mine',automatic=True)
+            for g in store.groups:
+                if g['id'] in (old_format,old_named):del g['automatic']
+            for i in range(6,39):store.put(group(i),name='One + Two',automatic=True)
+            self.assertEqual(len(store.groups),40)
+            store.put(group(50),name='One + Two',automatic=True);ids={g['id'] for g in store.groups}
+            self.assertNotIn(oldest,ids);self.assertIn(old_format,ids)
+            for i in range(51,90):store.put(group(i),name='One + Two',automatic=True)
+            ids={g['id'] for g in store.groups};self.assertEqual(len(ids),40)
+            self.assertNotIn(old_format,ids);self.assertLessEqual({named,kept,renamed,layout,old_named},ids)
+            # Snapping a group again does not turn the user's group into an unasked one.
+            store.put(group(1),ident=kept,automatic=True);self.assertFalse(store.groups[0]['automatic'])
+            for g in store.groups:
+                if g.get('kind')!='layout':g['automatic']=False
+            with self.assertRaisesRegex(ValueError,'full'):store.put(group(95),automatic=True)
 
     def test_corrupt_original_is_preserved(self):
         with tempfile.TemporaryDirectory() as root:

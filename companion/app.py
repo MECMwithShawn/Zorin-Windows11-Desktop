@@ -28,6 +28,8 @@ import accessible_appearance
 from app_launch import child_environment, launch_context
 import file_preview
 import file_thumbnails
+import file_index
+from thumbnail_cache import unsafe_mounts
 import smart_search
 import unified_search
 import app_details
@@ -55,6 +57,41 @@ LABELS = {'thunar.desktop': 'Thunar', 'zorin11-explorer.desktop': 'File Explorer
           'libreoffice-writer.desktop': 'Writer', 'libreoffice-calc.desktop': 'Calc',
           'org.gnome.Software.desktop': 'Software', 'xfce4-terminal.desktop': 'Xfce Terminal',
           'xfce4-screenshooter.desktop': 'Screenshot', 'org.xfce.ristretto.desktop': 'Photos'}
+
+
+def watch_folder(path, changed, flags=Gio.FileMonitorFlags.NONE):
+    """Call changed when the folder does, or return None: the system allows only so many watched
+    folders, and everything must open all the same without this one."""
+    try:
+        monitor = Gio.File.new_for_path(str(path)).monitor_directory(flags, None)
+    except GLib.Error as error:
+        print('Folder not watched for changes:', error, file=sys.stderr, flush=True)
+        return None
+    monitor.connect('changed', changed)
+    return monitor
+
+
+APP_TERMS = {}
+
+
+def app_terms(app_id, app):
+    """Other words an app is known by, including its name before a personal rename."""
+    if not isinstance(app, Gio.DesktopAppInfo):
+        return ''
+    if app_id not in APP_TERMS:
+        entries, used = [app], app.get_filename()
+        if used and Path(used).is_relative_to(GLib.get_user_data_dir()):
+            for base in GLib.get_system_data_dirs():
+                original = Path(base)/'applications'/app_id
+                found = Gio.DesktopAppInfo.new_from_filename(str(original)) if original.is_file() else None
+                if found:
+                    entries.append(found)
+                    break
+        words = []
+        for entry in entries:
+            words += [entry.get_name(), entry.get_generic_name(), *entry.get_keywords()]
+        APP_TERMS[app_id] = unified_search.words(' '.join(w for w in words if w))
+    return APP_TERMS[app_id]
 
 
 class Surface(Gtk.ApplicationWindow):
@@ -120,6 +157,9 @@ class Surface(Gtk.ApplicationWindow):
         settings.set_enable_developer_extras(False)
         settings.set_enable_html5_database(False)
         settings.set_enable_html5_local_storage(False)
+        if self.mode == 'settings' and not any(Path('/dev/dri').glob('renderD*')):
+            # Without 3D graphics WebKit can leave holes below the native pages. This way of painting has none.
+            settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
         self.web.set_background_color(Gdk.RGBA(0, 0, 0, 0))
         self.web.connect('context-menu', lambda *args: True)
         self.web.connect('decide-policy', self.on_navigation)
@@ -143,6 +183,8 @@ class Surface(Gtk.ApplicationWindow):
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
+        if self.mode == 'settings':
+            self.pages.paint_behind(cr)
         return False
 
     def on_navigation(self, web, decision, kind):
@@ -221,13 +263,35 @@ class Surface(Gtk.ApplicationWindow):
             return True
         return False
 
+    def confirm_close(self, transfer):
+        """Closing the window ends its copy or move, so ask first. The transfer continues meanwhile."""
+        if getattr(self,'closing',None):
+            self.closing.present();return False
+        doing='moving' if transfer.cut else 'copying'
+        dialog=self.closing=Gtk.MessageDialog(transient_for=self,modal=True,destroy_with_parent=True,
+            message_type=Gtk.MessageType.QUESTION,text=f'Stop {doing} and close this window?')
+        dialog.format_secondary_text(f'Files are still being {"moved" if transfer.cut else "copied"}. '
+            'What has finished stays in the destination, and everything else stays where it was.')
+        dialog.add_button(f'Keep {doing}',Gtk.ResponseType.CANCEL)
+        dialog.add_button('Stop and close',Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        def answered(_dialog,response):
+            self.closing=None;dialog.destroy()
+            if response==Gtk.ResponseType.ACCEPT:
+                transfer.cancel();self.on_delete()
+        dialog.connect('response',answered)
+        dialog.show()
+        return False
+
     def on_delete(self, *args):
         if self.mode == 'settings':
             self.hub.surfaces.pop('settings',None)
             self.destroy()
             return True
         if self.mode == 'explorer':
-            if getattr(self,'transfer',None):self.transfer.cancel()
+            transfer=getattr(self,'transfer',None)
+            if transfer and transfer.active and not transfer.cancelled and not self.confirm_close(transfer):return True
+            if transfer:transfer.cancel()
             self.request_id += 1
             if getattr(self,'monitor_refresh',0):
                 GLib.source_remove(self.monitor_refresh)
@@ -384,13 +448,15 @@ class Hub(Gtk.Application):
         self.clipboard_owner.connect('selection-get',self.clipboard_get)
         self.apps = {}
         self.refresh_apps()
-        self.store = Store(CONFIG/'layout.json', self.apps, Path.home())
+        self.store = Store(CONFIG/'layout.json', self.apps, Path.home(), explorer.known_folders('Documents', 'Downloads', 'Pictures'))
         # Return fenced icons to the desktop when the companion stops, also on
         # an ordinary kill or logout.
         self.connect('shutdown', lambda *_: fences.write_fenced(CONFIG/'fenced.json', [], os.getpid()))
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, lambda *_: (self.quit(), False)[1])
         self.start_preferences = start_preferences.Preferences(CONFIG/'search-start.json', [p['path'] for p in explorer.place_paths()])
+        # Restoring a snapshot in the Control Center replaces these files from another program.
+        self.config_monitor = watch_folder(CONFIG, self.on_config_changed, Gio.FileMonitorFlags.WATCH_MOVES)
         try:
             self.apply_start_button()
         except GLib.Error as error:
@@ -449,6 +515,7 @@ class Hub(Gtk.Application):
 
     def refresh_apps(self):
         self.apps = {a.get_id(): a for a in Gio.AppInfo.get_all() if a.get_id() and a.should_show()}
+        APP_TERMS.clear()
         if hasattr(self,'store'):self.store.app_ids=set(self.apps)
 
     def clipboard_get(self, widget, selection, info, timestamp):
@@ -482,7 +549,7 @@ class Hub(Gtk.Application):
         if '--quit' in args:
             self.quit()
         elif '--switch-next' in args or '--switch-previous' in args:
-            self.multitasking.switcher.show('--switch-previous' in args)
+            self.multitasking.switcher.show('--switch-previous' in args, '--first' in args, '--repeat' in args)
         elif '--snap-layouts' in args:
             self.multitasking.show_snap()
         elif '--hover-snap' in args:
@@ -636,7 +703,7 @@ class Hub(Gtk.Application):
         if not app:
             return None
         return {'id': app_id, 'name': LABELS.get(app_id, app.get_display_name()),
-            'description': app.get_description() or '',
+            'description': app.get_description() or '', 'terms': app_terms(app_id, app),
             'actions': [{'id': action, 'name': app.get_action_name(action)} for action in app.list_actions()] if hasattr(app,'list_actions') else [],
             'categories': (app.get_categories() or '').split(';') if hasattr(app, 'get_categories') else [], 'icon': 'zorin11://icon/' + quote(app_id, safe='')}
 
@@ -723,7 +790,7 @@ class Hub(Gtk.Application):
             'groups': [self.group_info(g) for g in state['groups']], 'groupsVisible': state['groups_visible'],
             'user': self.presentation.get('displayName') or (GLib.get_real_name() if GLib.get_real_name() not in ('Unknown', '') else GLib.get_user_name()),
             'avatar': self.account_avatar_uri(),
-            'places': [self.path_info(p) for p in [Path.home(), Path.home()/'Documents', Path.home()/'Downloads'] if p.exists()],
+            'places': [self.path_info(p) for p in [Path.home(), *explorer.known_folders('Documents', 'Downloads')] if p.exists()],
             'startStyle': self.start_preferences.snapshot()['style'],
             'startTiles': self.start_preferences.snapshot()['tiles'],
             'startOptions': self.start_options(),
@@ -864,6 +931,9 @@ class Hub(Gtk.Application):
             return None
         if not (100 <= width <= 32768 and 100 <= height <= 32768 and max(abs(x), abs(y)) <= 100000):
             return None
+        # The Shell counts screen pixels. GTK counts two of them as one on a 200% display.
+        from gnome_bridge import to_gtk
+        x, y, width, height = to_gtk((x, y, width, height))
         # Ignore a panel that disappeared between the click and process startup.
         monitor = Gdk.Display.get_default().get_monitor_at_point(x+width//2, y+height//2)
         if not monitor:
@@ -922,7 +992,8 @@ class Hub(Gtk.Application):
             process.returncode = status
             output = process.stdout.read();process.stdout.close()
             self.indexing = None;self.indexed_at = time.monotonic()
-            try:changed = json.loads(output)['changed']
+            # One line for each pass; there are more when settings changed meanwhile.
+            try:changed = any(json.loads(line)['changed'] for line in output.splitlines())
             except (ValueError, KeyError, TypeError):changed = None
             if changed and self.search.get_visible() and self.search.ready:self.search.send({'type':'search-refresh'})
             if getattr(self, 'index_again', False):
@@ -1008,6 +1079,17 @@ class Hub(Gtk.Application):
             if group['id'] in self.surfaces:
                 self.place_group(self.surfaces[group['id']], group)
 
+    def on_config_changed(self, _monitor, file, other, _event):
+        names = {f.get_basename() for f in (file, other) if f}
+        if 'layout.json' in names and self.store.refresh():
+            self.sync_groups()
+            for surface in self.surfaces.values():
+                if surface.group_id:surface.send(self.payload(surface.group_id))
+        if 'search-start.json' in names and self.start_preferences.refresh():
+            self.settings_data.update(startPreferences=self.start_preferences.snapshot())
+            self.update_settings_surface()
+            self.apply_start_button()
+
     def sync_groups(self):
         ids = {g['id'] for g in self.store.state['groups']}
         for key in list(self.surfaces):
@@ -1032,9 +1114,9 @@ class Hub(Gtk.Application):
             else:
                 surface.hide()
             if group['folder'] and Path(group['folder']).is_dir():
-                monitor = Gio.File.new_for_path(group['folder']).monitor_directory(Gio.FileMonitorFlags.NONE, None)
-                monitor.connect('changed', lambda *args: self.schedule_refresh())
-                self.file_monitors.append(monitor)
+                monitor = watch_folder(group['folder'], lambda *args: self.schedule_refresh())
+                if monitor:
+                    self.file_monitors.append(monitor)
         self.broadcast()
 
     def schedule_refresh(self):
@@ -1702,11 +1784,16 @@ class Hub(Gtk.Application):
             self.settings_data['taskbarIconSize']=taskbar_size.current();self.update_settings_surface()
         elif action=='settings-task-view-button':
             tasks=self.extension_settings('task-view-button')
-            if tasks is not None:tasks.set_boolean('task-view-button',bool(message.get('value')));Gio.Settings.sync()
+            if tasks is not None:
+                tasks.set_boolean('task-view-button',bool(message.get('value')));Gio.Settings.sync()
+                # Show it now, not after the next full reading, and drop a reading that is under way.
+                self.settings_data['taskViewButton']=tasks.get_boolean('task-view-button');self.settings_generation+=1
             self.update_settings_surface()
         elif action=='settings-tray-drawer':
             tray=self.extension_settings('tray-drawer')
-            if tray is not None:tray.set_boolean('tray-drawer',bool(message.get('value')));Gio.Settings.sync()
+            if tray is not None:
+                tray.set_boolean('tray-drawer',bool(message.get('value')));Gio.Settings.sync()
+                self.settings_data['trayDrawer']=tray.get_boolean('tray-drawer');self.settings_generation+=1
             self.update_settings_surface()
         elif action=='settings-start':self.show_start()
         elif action=='settings-wallpaper-config':
@@ -1772,7 +1859,6 @@ class Hub(Gtk.Application):
             if surface.file_monitor:
                 surface.file_monitor.cancel()
             if not location.startswith('::'):
-                surface.file_monitor = Gio.File.new_for_path(data['path']).monitor_directory(Gio.FileMonitorFlags.NONE,None)
                 def changed(monitor, *args):
                     if monitor is not surface.file_monitor:
                         return
@@ -1788,7 +1874,7 @@ class Hub(Gtk.Application):
                         self.load_folder(surface,surface.location,hidden)
                         return False
                     surface.monitor_refresh=GLib.timeout_add(350,refresh)
-                surface.file_monitor.connect('changed',changed)
+                surface.file_monitor = watch_folder(data['path'],changed)
         def failed(error):
             if request==surface.request_id:
                 surface.folder_pending = False
@@ -1902,9 +1988,11 @@ class Hub(Gtk.Application):
             if recent and (getattr(self,'profile_private',False) or not preferences['recentDocuments'] or not self.recent_history_allowed()):return immediate
             try:
                 found=smart_search.search(query,cancel,exclusions=preferences['exclusions'],recent=recent,**options)
-            except (sqlite3.Error,OSError):
-                # The first index is still being written: look through the folders directly.
-                found=unified_search.search(query,[],roots,cancel,exclusions=preferences['exclusions'])
+            except (sqlite3.Error,OSError) as error:
+                file_index.report(error)
+                # The first index is still being written: look through the folders directly,
+                # but never wait for a cloud or network folder that may not answer.
+                found=unified_search.search(query,[],roots,cancel,exclusions=[*preferences['exclusions'],*map(str,unsafe_mounts())])
                 found['results']=[r for r in found['results'] if r['kind'] in ('file','folder')]
                 found['ready']=False
             return dict(found,results=immediate['results']+found['results'],scope=roots,indexing=not found.pop('ready',True))

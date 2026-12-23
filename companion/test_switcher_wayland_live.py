@@ -79,6 +79,7 @@ class FixtureWindows:
     def __getattr__(self,name):return getattr(manager,name)
 held=[True]
 class FixtureKeys:
+    gnome=True
     def held(self):return held[0]
     def close(self):pass
 
@@ -89,7 +90,7 @@ def selected():return m.switcher.items[m.switcher.selected]['key']
 def select(ident):
     for _ in range(len(m.switcher.items)+1):
         if selected()==ident:return
-        assert key(Gdk.KEY_Tab)
+        m.switcher.show()  # The Shell sends each step of Alt+Tab.
     raise AssertionError('Missing entry')
 def active():
     w=manager.screen.get_active_window();return w.get_xid() if w else None
@@ -112,7 +113,7 @@ with tempfile.TemporaryFile() as log:
     m.snap_groups=SnapGroups.__new__(SnapGroups);m.snap_groups.m=m
     def shell(*args,**kwargs):
         win,box=Multitasking.shell(m,*args,**kwargs)
-        m.saved_view=NS(alive=lambda:m.window is win,hold_focus=lambda:True)
+        m.saved_view=NS(alive=lambda:m.window is win,hold_focus=lambda:True,key=lambda _:False)
         return win,box
     m.shell=shell;m.switcher=Switcher(m)
     css=Gtk.CssProvider();css.load_from_path(str(BASE/'multitasking.css'))
@@ -120,11 +121,12 @@ with tempfile.TemporaryFile() as log:
     with patch('switcher.AltKeys',FixtureKeys):
         for ident in ids:manager.activate(clients.get(ident));wait(lambda:active()==ident)
         origin=ids[-1];m.switcher.show();wait(lambda:m.switcher.window is not None)
-        first=selected();assert key(Gdk.KEY_Tab);assert selected()!=first
-        assert key(Gdk.KEY_ISO_Left_Tab,Gdk.ModifierType.SHIFT_MASK);assert selected()==first
+        first=selected();m.switcher.show();assert selected()!=first
+        m.switcher.show(True);assert selected()==first
+        assert key(Gdk.KEY_Tab);assert selected()==first  # Only Xwayland repeating a held key.
         select(('window',ids[0]));held[0]=False
         wait(lambda:m.window is None);wait(lambda:active()==ids[0])
-        held[0]=True;m.switcher.show(True);assert key(Gdk.KEY_Escape)
+        held[0]=True;m.switcher.show(True);wait(lambda:m.window is not None);assert key(Gdk.KEY_Escape)
         wait(lambda:m.window is None);wait(lambda:active()==ids[0])
         assert m.switcher.timer==0 and m.switcher.capture_timer==0 and m.switcher.keys is None
         print('PASS native Wayland forward/reverse selection, release-to-activate, Escape and timer cleanup',flush=True)

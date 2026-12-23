@@ -48,6 +48,19 @@ class PairingTests(unittest.TestCase):
         self.assertEqual(Path(command[1]).name,'bluetooth_pairing.py')
         self.assertTrue(launch.call_args.kwargs['start_new_session'])
 
+    def test_session_starts_the_service_only_with_an_adapter(self):
+        import bluetooth_pairing as pairing
+        for available in (True,False):
+            bus=Mock();bus.activate_name_owner.return_value=':1.42'
+            with self.subTest(available=available),patch.object(pairing.dbus,'SystemBus',return_value=bus),\
+                    patch.object(pairing,'DBusGMainLoop'),patch.object(pairing,'PairingAgent'),\
+                    patch.object(pairing,'bluez_available',return_value=available):
+                if available:
+                    self.assertEqual(PairingSession(*[Mock()]*4).owner,':1.42')
+                else:
+                    with self.assertRaisesRegex(ValueError,'no adapter was found'):PairingSession(*[Mock()]*4)
+                    bus.activate_name_owner.assert_not_called()
+
     def test_selection_waits_for_an_inflight_refresh(self):
         session=object.__new__(PairingSession)
         session.closed=False;session.pending=True;session.waiters=[]

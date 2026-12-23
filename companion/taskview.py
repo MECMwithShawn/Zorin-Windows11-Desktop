@@ -1,5 +1,6 @@
 """Native Task View: window cards above a Windows-style desktop filmstrip."""
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
+from desktops import explain
 from multitasking import label, button
 
 DRAG_TYPE='application/x-zorin11-window'
@@ -48,14 +49,28 @@ class TaskView:
         import wallpaper
         return (tuple((d['uid'],d['name'],d['current']) for d in self.d.items()),
                 wallpaper.STATE.stat().st_mtime_ns if wallpaper.STATE.exists() else 0,
-                tuple((w.get_xid(),w.get_name(),self.d.desktop_for(w),w.is_minimized()) for w in self.m.windows.windows()))
+                tuple((w.get_xid(),self.d.desktop_for(w),w.is_minimized()) for w in self.m.windows.windows()))
 
     def refresh(self):
         if not self.alive():return False
         if self.d.busy or self.editing or self.hold_focus():return True
-        revision=self.fingerprint()
-        if revision!=self.revision:self.render()
+        try:
+            if self.fingerprint()!=self.revision:self.render()
+            else:self.update_titles()
+        except GLib.Error:self.revision=None  # The Shell is busy for a moment. Read everything again.
         return True
+
+    def update_titles(self):
+        # Some programs change their title many times a second. New cards every time would take the
+        # card away from under the pointer, so only its text changes.
+        names={w.get_xid():w.get_name() for w in self.m.windows.screen.get_windows()}
+        changed=False
+        for child in self.m.flow.get_children():
+            title=names.get(child.xid);card=child.get_child()
+            if title is None or title==child.preview_title.get_text():continue
+            child.preview_title.set_text(title);card.set_tooltip_text(title);card.get_accessible().set_name(title)
+            child.search_text=(title+' '+child.status).casefold();changed=True
+        if changed and self.search.get_text().strip():self.filter()
 
     def render(self):
         query=self.search.get_text() if hasattr(self,'search') else ''
@@ -338,7 +353,7 @@ class TaskView:
     def move(self,xid,index):
         if self.d.busy:return
         try:self.d.move(xid,index)
-        except ValueError as error:self.notice(error);return
+        except (ValueError,GLib.Error) as error:self.notice(explain(error));return
         self.d.wait(lambda:not self.m.windows.get(xid) or self.d.on(self.m.windows.get(xid),index),
                     lambda:self.render() if self.alive() else None,self.notice)
 
@@ -349,15 +364,15 @@ class TaskView:
             self.selected=index;self.render();self.win.present()
             # Match Windows: the New desktop tile creates in place. Click its
             # preview to enter it; Win+Ctrl+D creates and switches immediately.
-        self.d.create(done,xid)
         if self.alive():self.message.set_text('Creating desktop…')
+        self.d.create(done,xid)
 
     def remove(self,index):
         def done(error,target):
             if error:self.notice(error);return
             if self.alive():self.selected=target;self.render();self.win.present()
-        self.d.remove(index,done)
         if self.alive():self.message.set_text('Moving apps and closing desktop…')
+        self.d.remove(index,done)
 
     def reorder(self,source,target):
         if self.d.busy or self.choosing or not 0<=target<len(self.items):return

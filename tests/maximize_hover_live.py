@@ -3,7 +3,8 @@
 
 Set ZORIN11_TEST_HOVER_APP=gtk4, nautilus, settings, or calculator to test a GTK4 client.
 Set ZORIN11_TEST_HOVER_APP=chrome to test a system installation of Chrome Flatpak.
-Set ZORIN11_TEST_HOVER_SCALE=125 or 150 to hover on one of two mixed-scale outputs.
+Set ZORIN11_TEST_HOVER_SCALE=125 or 150 to hover on one of two mixed-scale outputs, or 200 for one
+output that GNOME counts in real pixels.
 """
 
 import json
@@ -172,10 +173,14 @@ def run_session(temp):
     settings = Gio.Settings.new_full(schema_source.lookup('org.gnome.shell.extensions.zorin11', False), None, None)
     settings.set_boolean('maximize-hover', True)
     scale = int(os.environ.get('ZORIN11_TEST_HOVER_SCALE', '100'))
-    if scale not in (100, 125, 150):
-        raise ValueError('The hover test supports 100%, 125% or 150%')
-    fractional = scale != 100
+    if scale not in (100, 125, 150, 200):
+        raise ValueError('The hover test supports 100%, 125%, 150% or 200%')
+    fractional = scale in (125, 150)
+    unit = 2 if scale == 200 else 1  # Real pixels for each one an app counts.
     monitors = ['--virtual-monitor', '1280x800']
+    if unit == 2:
+        monitors = ['--virtual-monitor', '2560x1600']
+        Gio.Settings.new('org.gnome.desktop.interface').set_uint('scaling-factor', 2)
     if fractional:
         monitors = ['--virtual-monitor', '1600x1000', '--virtual-monitor', '1920x1080']
         Gio.Settings.new('org.gnome.mutter').set_strv('experimental-features', ['scale-monitor-framebuffer'])
@@ -215,7 +220,7 @@ def run_session(temp):
 
             until(lambda: invoke('HideOverview') is not None)
             app = start([sys.executable, str(COMPANION / 'app.py'), '--background'],
-                        dict(env, GDK_BACKEND='x11'))
+                        dict(env, GDK_BACKEND='x11', GDK_SCALE=str(unit)))  # GNOME's settings service does this at sign-in.
             other = start([sys.executable, '-c',
                            "import gi;gi.require_version('Gtk','3.0');from gi.repository import Gtk;"
                            "w=Gtk.Window(title='Untouched hover test window');w.set_default_size(450,320);"
@@ -320,7 +325,7 @@ def run_session(temp):
                 button = until(lambda: find_button(target_pid, name, Atspi.CoordType.WINDOW))
                 rect = geometry(win_id)['buffer'] if chromium_caption else row(target_pid)['rect']
                 x, y = rect[:2]
-                return x + button.x + button.width // 2, y + button.y + button.height // 2
+                return x + (button.x + button.width // 2) * unit, y + (button.y + button.height // 2) * unit
 
             def picker():
                 return row(app.pid, 'Snap layouts')
@@ -339,8 +344,8 @@ def run_session(temp):
                     rect = actual['buffer'] if chromium_caption else target_row['rect']
                     request = {'kind': caption_kind,
                                'pid': target_pid, 'title': target_row['title'],
-                               'width': rect[2], 'height': rect[3],
-                               'x': target_point[0] - rect[0], 'y': target_point[1] - rect[1]}
+                               'width': rect[2] // unit, 'height': rect[3] // unit,
+                               'x': (target_point[0] - rect[0]) // unit, 'y': (target_point[1] - rect[1]) // unit}
                     diagnostic = subprocess.run([sys.executable, str(COMPANION / 'maximize_control.py')],
                                                input=json.dumps(request), text=True, capture_output=True, timeout=2)
                     raise AssertionError((target_point, target_row, actual, request, diagnostic.stdout)) from error
@@ -369,8 +374,8 @@ def run_session(temp):
                 assert shell_names, 'GNOME Shell is not on the accessibility bus'
                 rect = geometry(win_id)['buffer'] if chromium_caption else row(target_pid)['rect']
                 request = {'kind': caption_kind, 'pid': target_pid, 'title': row(target_pid)['title'],
-                           'width': rect[2], 'height': rect[3],
-                           'x': target_point[0] - rect[0], 'y': target_point[1] - rect[1]}
+                           'width': rect[2] // unit, 'height': rect[3] // unit,
+                           'x': (target_point[0] - rect[0]) // unit, 'y': (target_point[1] - rect[1]) // unit}
                 traffic = temp / 'a11y-traffic.log'
                 with traffic.open('w') as log:
                     monitor = start(['dbus-monitor', '--address', address], log=log)
@@ -391,7 +396,7 @@ def run_session(temp):
             other_caption = 'Close' if client == 'settings' else 'Minimize'
             other_button = caption_button(other_caption)
             maximize = caption_button('Maximize')
-            origin = (maximize[0], maximize[1] + 120)
+            origin = (maximize[0], maximize[1] + 120 * unit)
             assert_shell_untouched(maximize)
 
             point(*other_button)
@@ -431,10 +436,11 @@ def run_session(temp):
             wait_for_picker(restore)
             layout, left_fraction = ('Halves', .5) if chromium_caption else ('Wide left', 2 / 3)
             zone = until(lambda: find_button(app.pid, f'{layout}, zone 1', Atspi.CoordType.SCREEN))
-            point(zone.x + zone.width // 2, zone.y + zone.height // 2)
+            point((zone.x + zone.width // 2) * unit, (zone.y + zone.height // 2) * unit)
             time.sleep(.2)
             invoke('Click')
-            expected = list(zone_rect(geometry(win_id)['area'], (0, 0, left_fraction, 1)))
+            area = [value // unit for value in geometry(win_id)['area']]
+            expected = [value * unit for value in zone_rect(area, (0, 0, left_fraction, 1))]
             until(lambda: row(target_pid)['rect'] == expected)
             assert row(other.pid)['rect'] == other_before
             assert not picker()

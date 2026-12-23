@@ -32,6 +32,27 @@ class TrackingTests(unittest.TestCase):
         self.callbacks[0](state([],None),None)
         self.assertEqual(screen.data,state([9],9));screen.close()
 
+    def test_announced_changes_replace_the_fast_timer(self):
+        bus=Mock();bus.signal_subscribe.return_value=5
+        g.call.return_value=dict(state([1],1),announces=True);g.GLib.timeout_add.reset_mock()
+        with patch.object(g.Gio,'bus_get_sync',return_value=bus):screen=g.Screen()
+        self.assertEqual(g.GLib.timeout_add.call_args[0][0],5000)
+        closed=Mock();screen.connect('window-closed',closed)
+        changed=bus.signal_subscribe.call_args[0][-1]
+        # The change was announced only once. An older reply must not swallow it.
+        changed();screen.force_update();self.callbacks[0](dict(state([]),announces=True),None)
+        self.assertEqual(len(self.callbacks),2);closed.assert_not_called()
+        self.callbacks[1](dict(state([]),announces=True),None);closed.assert_called_once()
+        screen.close();bus.signal_unsubscribe.assert_called_once_with(5)
+
+    def test_older_extension_is_still_asked_often(self):
+        g.GLib.timeout_add.reset_mock();screen=g.Screen();watch=g.LifetimeWatch(Mock(),Mock())
+        self.assertEqual([c[0][0] for c in g.GLib.timeout_add.call_args_list],[350,500])
+        screen.close();watch.close()
+
+    def test_nothing_is_asked_without_groups(self):
+        watch=g.LifetimeWatch(Mock(),Mock());self.assertTrue(watch.tick());self.assertFalse(self.callbacks);watch.close()
+
     def test_foreground_refresh_does_not_consume_change_events(self):
         screen = g.Screen()
         closed, focused, workspace = Mock(), Mock(), Mock()

@@ -51,6 +51,12 @@ def node(name):
         except Exception:pass
 def click(name):
     n=wait(lambda:node(name));r=n.get_component_iface().get_extents(Atspi.CoordType.SCREEN);x('mousemove',r.x+r.width//2,r.y+r.height//2);x('click',1);pump()
+def press(name):
+    """Click it if it is still there: a dialog can close between looking and clicking."""
+    n=node(name)
+    try:r=n and n.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
+    except Exception:return
+    if r and r.x>=0 and r.width>0:x('mousemove',r.x+r.width//2,r.y+r.height//2);x('click',1);pump()
 def x(*args):return subprocess.check_output(['xdotool',*map(str,args)],text=True).strip()
 def key(*keys):x('key','--clearmodifiers',*keys);pump()
 def focus(title='^Axentra SnippingTool'):
@@ -87,7 +93,7 @@ def drag(points):
     x('mousemove',*points[0]);x('mousedown',1)
     for pt in points[1:]:x('mousemove','--sync',*pt);pump(.025)
     x('mouseup',1);pump(.25)
-processes=[];sockets=[];calls=[];closed=[];response_code=[0]
+processes=[];calls=[];closed=[];response_code=[0];about={}
 portal.remove_from_connection()
 class Session(dbus.service.Object):
     @dbus.service.signal('org.freedesktop.portal.Session',signature='a{sv}')
@@ -108,10 +114,14 @@ class Cast(dbus.service.Object):
     def SelectSources(self,session,options,sender=None):
         assert options['types']==3 and not options['multiple'];assert 'restore_token' not in options;calls.append('select');return self.response(sender,options,{})
     @dbus.service.method('org.freedesktop.portal.ScreenCast',in_signature='osa{sv}',out_signature='o',sender_keyword='sender')
-    def Start(self,session,parent,options,sender=None):calls.append('start');return self.response(sender,options,{'streams':dbus.Array([(dbus.UInt32(node_id),dbus.Dictionary({},signature='sv'))],signature='(ua{sv})')})
+    def Start(self,session,parent,options,sender=None):calls.append('start');return self.response(sender,options,{'streams':dbus.Array([(dbus.UInt32(node_id),dbus.Dictionary(about,signature='sv'))],signature='(ua{sv})')})
     @dbus.service.method('org.freedesktop.portal.ScreenCast',in_signature='oa{sv}',out_signature='h')
     def OpenPipeWireRemote(self,session,options):
-        calls.append('remote');sock=socket.socket(socket.AF_UNIX);sock.connect(str(Path(os.environ['XDG_RUNTIME_DIR'])/'pipewire-0'));sockets.append(sock);return dbus.types.UnixFd(sock.fileno())
+        calls.append('remote')
+        with socket.socket(socket.AF_UNIX) as sock:  # like the real portal, keep no copy: the stream would wait for it
+            sock.connect(str(Path(os.environ['XDG_RUNTIME_DIR'])/'pipewire-0'));return dbus.types.UnixFd(sock.fileno())
+    @dbus.service.method('org.freedesktop.portal.Screenshot',in_signature='sa{sv}',out_signature='o',sender_keyword='sender')
+    def Screenshot(self,parent,options,sender=None):calls.append('screenshot');return self.response(sender,options,{'uri':(root/'portal.png').as_uri()})
 portal=Cast(portal_bus,'/org/freedesktop/portal/desktop')
 log=open(root/'app.log','w');proc=None
 try:
@@ -120,36 +130,58 @@ try:
         if name=='pipewire':wait(lambda:(Path(os.environ['XDG_RUNTIME_DIR'])/'pipewire-0').exists())
     wait(lambda:subprocess.run(['pactl','info'],capture_output=True).returncode==0)
     subprocess.run(['pactl','load-module','module-null-sink','sink_name=snip_output'],check=True,capture_output=True)
-    subprocess.run(['pactl','set-default-sink','snip_output'],check=True);subprocess.run(['pactl','set-default-source','snip_output.monitor'],check=True)
+    # The sound server accepts these only once its session manager has started.
+    for kind,name in (('sink','snip_output'),('source','snip_output.monitor')):wait(lambda:subprocess.run(['pactl','set-default-'+kind,name],capture_output=True).returncode==0,timeout=20)
     processes.append(subprocess.Popen(['gst-launch-1.0','-q','videotestsrc','is-live=true','pattern=ball','!','video/x-raw,format=BGRx,width=320,height=240,framerate=30/1','!','pipewiresink','mode=provide','stream-properties=props,node.name=snip_test_video,media.class=Video/Source'],stdout=subprocess.DEVNULL,stderr=open(root/'video-source.log','w')))
-    def node():
-        data=json.loads(subprocess.check_output(['pw-dump'],text=True));return next((n['id'] for n in data if n.get('info',{}).get('props',{}).get('node.name')=='snip_test_video'),None)
-    node_id=wait(node);del node
-    # Restore the accessibility helper shadowed by node discovery.
-    def node(name):
-        for a in walk(Atspi.get_desktop(0)):
-            try:
-                if a.get_name()==name and a.get_state_set().contains(Atspi.StateType.SHOWING):return a
-            except Exception:pass
+    # GNOME streams one window in a picture the size of the screen: clear around it, then a soft shadow with a thin outline.
+    import cairo
+    screen=cairo.ImageSurface(cairo.FORMAT_ARGB32,640,480);c=cairo.Context(screen)
+    for far in range(24,0,-1):c.set_operator(cairo.OPERATOR_SOURCE);c.set_source_rgba(0,0,0,.4-far*.016);c.rectangle(60-far,50-far,301+2*far,200+2*far);c.fill()
+    c.set_source_rgba(0,0,0,.5);c.rectangle(59,49,303,202);c.fill();c.set_source_rgba(.1,.6,.9,1);c.rectangle(60,50,301,200);c.fill();screen.write_to_png(str(root/'window.png'))
+    def stream(name):
+        data=json.loads(subprocess.check_output(['pw-dump'],text=True));return next((n['id'] for n in data if n.get('info',{}).get('props',{}).get('node.name')==name),None)
+    node_id=wait(lambda:stream('snip_test_video'))
     proc=subprocess.Popen([str(binary),'--record'],env=dict(os.environ,XDG_SESSION_TYPE='wayland'),stdout=log,stderr=log)
     click('Include playback audio');click('Include microphone');click('Choose screen');wait(lambda:len(calls)==4);pump(4)
     session.Closed({});wait(lambda:node('▶ Play recording'),timeout=25);wait(lambda:closed)
     click('Save as');wait(lambda:node('Save recording'));key('ctrl+l');key('ctrl+a');x('type','--clearmodifiers',str(root/'portal.webm'));key('Return');pump(.2)
-    if node('Save'):click('Save')
+    press('Save')
     wait(lambda:(root/'portal.webm').exists())
     data=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(root/'portal.webm')],text=True));v=next(s for s in data['streams'] if s['codec_type']=='video');assert(v['width'],v['height'])==(320,240);assert any(s['codec_type']=='audio' for s in data['streams']);assert float(data['format']['duration'])>1
     # Denial must not spawn a new recorder or destroy the saved clip.
     response_code[0]=1
     child=subprocess.Popen([str(binary),'--record']);pump(.15);wait(lambda:node('Choose screen'));click('Choose screen');wait(lambda:node('Recording cancelled.'));assert len(calls)==7;wait(lambda:len(closed)==2);assert node('▶ Play recording')
     print('PASS ScreenCast consent protocol, real PipeWire video and optional audio recording, FD transfer, WebM save, session cleanup and denial')
+    # One window: the video is cut to it, and its text-sharp edges survive.
+    response_code[0]=0;about['source_type']=dbus.UInt32(2)
+    def record_window(name):
+        # A stream of its own each time, like GNOME: one that sat idle first sends an old picture, and the recorder waits for the rest to catch up.
+        global node_id
+        processes.append(subprocess.Popen(['gst-launch-1.0','-q','filesrc',f'location={root}/window.png','!','pngdec','!','imagefreeze','is-live=true','!','videoconvert','!','video/x-raw,format=BGRA,framerate=30/1','!','pipewiresink','mode=provide','stream-properties=props,node.name='+name+',media.class=Video/Source'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))
+        node_id=wait(lambda:stream(name));before=len(calls);child=subprocess.Popen([str(binary),'--record']);pump(.15);press('Discard');wait(lambda:node('Choose screen'));click('Choose screen')
+        wait(lambda:calls[before:]==['create','select','start','remote']);pump(3);assert child.poll()==0
+        session.Closed({});wait(lambda:node('▶ Play recording'),timeout=25)
+    record_window('snip_test_window')
+    def save(path):
+        pump(.6);focus();click('Save as');wait(lambda:node('Save recording'));key('ctrl+l');key('ctrl+a');x('type','--clearmodifiers',str(path))
+    save(root/'window.webm');key('Return');pump(.2);press('Save');wait((root/'window.webm').exists)
+    size=subprocess.check_output(['ffprobe','-v','error','-select_streams','v','-show_entries','stream=width,height','-of','csv=p=0',str(root/'window.webm')],text=True).strip();assert size=='300,200',size
+    subprocess.run(['ffmpeg','-v','error','-y','-ss','1','-i',str(root/'window.webm'),'-frames:v','1',str(root/'frame.png')],check=True)
+    p=GdkPixbuf.Pixbuf.new_from_file(str(root/'frame.png'));d=p.get_pixels()
+    for px,py in ((0,0),(299,0),(0,199),(299,199),(150,100)):
+        at=py*p.get_rowstride()+px*p.get_n_channels();assert abs(d[at]-26)<12 and abs(d[at+1]-153)<12 and abs(d[at+2]-230)<12,(px,py,tuple(d[at:at+3]))
+    print('PASS a recorded window fills the video, without the clear space and shadow around it')
+    # A new snip while the save dialog is open may discard the recording. The app must keep running.
+    record_window('snip_test_other');save(root/'gone.webm');child=subprocess.Popen([str(binary),'--capture']);wait(lambda:node('Discard'));click('Discard');wait(lambda:calls[-1]=='screenshot');pump(1)
+    assert proc.poll() is None,(root/'app.log').read_text();focus('^Save recording');key('Return');wait(lambda:node('That recording was discarded.'));assert not (root/'gone.webm').exists()
+    print('PASS a new snip while the save dialog is open')
 finally:
     if sys.exc_info()[0]:
-        print('Calls',calls,'closed',len(closed));print((root/'app.log').read_text());print((root/'video-source.log').read_text())
+        print('Calls',calls,'closed',len(closed));[print(f.read_text()) for f in (root/'app.log',root/'video-source.log') if f.exists()]
         print('Visible nodes:',[(n.get_role_name(),n.get_name()) for n in walk(Atspi.get_desktop(0)) if n.get_name() and n.get_state_set().contains(Atspi.StateType.SHOWING)][:80])
     if proc:proc.terminate();proc.wait(timeout=3)
     for p in reversed(processes):
         p.terminate()
         try:p.wait(timeout=3)
         except subprocess.TimeoutExpired:p.kill();p.wait()
-    for s in sockets:s.close()
     log.close()

@@ -22,17 +22,53 @@ import {TrayDrawer} from './tray-drawer.js';
 const XML = `<node><interface name="local.zorin11.Gnome">
 <method name="Call"><arg direction="in" type="s"/><arg direction="out" type="s"/></method>
 <method name="Capture"><arg direction="in" type="t"/><arg direction="out" type="s"/></method>
+<signal name="Changed"/>
 </interface></node>`;
 const ACTIONS = {'start':'--toggle-start','search':'--search','explorer':'--explorer','settings':'--settings',
 'quick':'--quick-settings','notifications':'--notifications','snap':'--snap-layouts','tasks':'--task-view',
 'new-desktop':'--desktop new','previous-desktop':'--desktop left','next-desktop':'--desktop right',
 'close-desktop':'--desktop close','groups':'--peek','terminal':'--terminal','switch-next':'--switch-next','switch-previous':'--switch-previous'};
 
-// Only cycling actions repeat while held; everything else starts one process per press.
+// Only cycling actions repeat while held; everything else is sent once per press.
 const REPEATS = new Set(['switch-next','switch-previous','previous-desktop','next-desktop']);
+// A held key takes a step this often (microseconds), however fast the keyboard repeats.
+const STEP_TIME = 200000;
+
+// The companion is a GTK application. GTK gives its name on the session bus this command line method.
+const COMPANION = ['local.zorin11.DesktopHub', '/local/zorin11/DesktopHub', 'org.gtk.Application', 'CommandLine'];
 
 // Zorin Taskbar's own module instance, so its live menu class is the one changed.
 const TASKBAR_MENU = 'file:///usr/share/gnome-shell/extensions/zorin-taskbar@zorinos.com/appIcons.js';
+
+// These only say whether a feature is running, so the installer and sign-in tools may ask too.
+const OPEN_CALLS = new Set(['snap-suggestions-ready', 'yubikey-prompt']);
+
+// Window pictures and notifications are for this desktop's own programs, which are Python scripts
+// in its folder. ZORIN11_BRIDGE_TESTS adds a source folder for the tests' private Shell.
+// Linux adds "(deleted)" when an update has replaced Python while the program keeps running.
+function ownProgram(pid) {
+    try {
+        if (!/^python3(\.\d+)?( \(deleted\))?$/.test(GLib.path_get_basename(GLib.file_read_link(`/proc/${pid}/exe`))))
+            return false;
+        const [, bytes] = GLib.file_get_contents(`/proc/${pid}/cmdline`);
+        const args = new TextDecoder().decode(bytes).split('\0').slice(1);
+        const script = args.find(arg => !/^-[IEsSuB]+$/.test(arg));
+        if (!script?.startsWith('/'))
+            return false;
+        const path = Gio.File.new_for_path(script).get_path();
+        return [GLib.build_filenamev([GLib.get_user_data_dir(), 'zorin11-hub']), GLib.getenv('ZORIN11_BRIDGE_TESTS')]
+            .some(folder => folder && path.startsWith(`${folder}/`));
+    } catch (e) {
+        return false;
+    }
+}
+
+// Zorin and GNOME ship these on keys this desktop uses. With both bound, the one
+// registered last wins, so Win+S and Win+I changed at every lock. A key the
+// person has moved elsewhere is left alone.
+const CLASHES = [
+    ['org.gnome.shell.keybindings','toggle-quick-settings','<Super>s'],
+    ['org.gnome.shell.extensions.zorin-taskbar','intellihide-key-toggle','<Super>i']];
 
 export default class Zorin11 extends Extension {
     enable() {
@@ -71,12 +107,30 @@ export default class Zorin11 extends Extension {
                 this._bindingChanges.push({settings,key,before});settings.set_strv(key,[]);
             }
         }
+        for(const [schema,key,accelerator] of CLASHES) {
+            if(!Gio.SettingsSchemaSource.get_default().lookup(schema,true)?.has_key(key))continue;
+            const settings=new Gio.Settings({schema_id:schema}),now=settings.get_strv(key);
+            if(now.length&&!now.includes(accelerator))continue;
+            const record=recovery.find(r=>r.schema===schema&&r.key===key);
+            // Already blank without a record means the person turned it off.
+            if(!now.length&&!record)continue;
+            const before=now.length?settings.get_value(key):GLib.Variant.parse(null,record.old,null,null);
+            this._bindingChanges.push({settings,key,before});settings.set_strv(key,[]);
+        }
         this._tracker=Shell.WindowTracker.get_default();
+        // An address on the bus is never used twice, so forget each one when its program is gone.
+        this._callers=new Map();
+        this._callersGone=Gio.DBus.session.signal_subscribe('org.freedesktop.DBus','org.freedesktop.DBus','NameOwnerChanged',
+            '/org/freedesktop/DBus',null,Gio.DBusSignalFlags.NONE,(_bus,_sender,_path,_interface,_signal,change)=>{
+                const [name,,owner]=change.deepUnpack();
+                if(!owner)this._callers.delete(name);
+            });
         this._notifyIds=new WeakMap();this._nextNotify=1;this._read=new Set();
         this._bridge=Gio.DBusExportedObject.wrapJSObject(XML,this);
         this._bridge.export(Gio.DBus.session,'/local/zorin11/Gnome');
         this._owner=Gio.bus_own_name_on_connection(Gio.DBus.session,'local.zorin11.Gnome',Gio.BusNameOwnerFlags.NONE,null,null);
         this._nativeKeys=false;this._nativeNotice=false;
+        this._starting??=new Set();this._unanswered??=0;this._stepped=0;
         for (const key of Object.keys(ACTIONS)) this._bindKey(key);
         this._injections=new InjectionManager();
         this._menu=null;this._dateMenus=new WeakSet();this._nativeDateMenus=new WeakMap();this._dateMenu=null;this._sizedPanels=new Set();
@@ -96,12 +150,18 @@ export default class Zorin11 extends Extension {
         this._connect(Main.layoutManager,'monitors-changed',()=>{this._startMonitor=null;this._panels();});
         this._watchTaskbar();
         this._panels();
+        this._connect(this._tracker,'tracked-windows-changed',()=>this._announce());
+        this._connect(global.display,'notify::focus-window',()=>this._announce());
+        for(const change of ['active-workspace-changed','workspace-added','workspace-removed','workspaces-reordered'])
+            this._connect(global.workspace_manager,change,()=>this._announce());
+        this._announce();
         this._axAppearance = this._part('appearance', () => new AppearanceOverlay(St.ThemeContext.get_for_stage(global.stage)));
         this._taskbarProgress = this._part('taskbar progress', () => new TaskbarProgress());
         this._taskbarCentering = this._part('taskbar centering', () => new TaskbarCentering(this._settings));
         this._maximizeHover = this._part('maximize hover', () => new MaximizeHover(this._settings));
         this._snapSuggestions = this._part('snap suggestions', () => new SnapSuggestions());
-        this._dragSnapGroups = this._part('snap groups', () => new DragSnapGroups(() => this._taskbarSnapGroups?.refresh()));
+        this._dragSnapGroups = this._part('snap groups', () => new DragSnapGroups(() => this._taskbarSnapGroups?.refresh(), this._keptGroups));
+        this._keptGroups = null;
         this._taskbarSnapGroups = this._dragSnapGroups && this._part('taskbar snap groups', () => new TaskbarSnapGroups(this._dragSnapGroups));
         this._keyringYubiKey = this._part('keyring prompt', () => new KeyringYubiKey());
         this._trayDrawer = this._part('tray drawer', () => new TrayDrawer(this._settings));
@@ -132,16 +192,44 @@ export default class Zorin11 extends Extension {
         this._panels();
     }
     _bindKey(key) {
-        Main.wm.addKeybinding(key,this._settings,REPEATS.has(key)?Meta.KeyBindingFlags.NONE:Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,Shell.ActionMode.NORMAL,()=>this._launch(key));
+        Main.wm.addKeybinding(key,this._settings,REPEATS.has(key)?Meta.KeyBindingFlags.NONE:Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,Shell.ActionMode.NORMAL,()=>this._press(key));
+    }
+    _press(action) {
+        // While a key is held, wait for the answer to the last step. Then none can pile up
+        // and arrive after the keys are released.
+        const repeat = !!((Clutter.get_current_event()?.get_flags() ?? 0) & Clutter.EventFlags.FLAG_REPEATED);
+        const now = GLib.get_monotonic_time();
+        if (repeat && (this._unanswered > 0 || now - this._stepped < STEP_TIME)) return;
+        this._stepped = now;
+        this._launch(action, null, repeat ? '--repeat' : action.startsWith('switch-') && !this._altKept() ? '--first' : '');
+    }
+    _altKept() {
+        // Whether Alt stayed down since the last tap. The companion can be too busy to notice a
+        // release, and two quick switches would then look like two taps in one.
+        if (this._altTimer) return true;
+        this._altTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => {
+            if (global.get_pointer()[2] & Clutter.ModifierType.MOD1_MASK) return GLib.SOURCE_CONTINUE;
+            this._altTimer = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+        return false;
+    }
+    _announce() {
+        // Tells the companion to read the windows again, once for changes that come together.
+        this._announcing ||= GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+            this._announcing = 0;
+            this._bridge?.emit_signal('Changed', null);
+            return GLib.SOURCE_REMOVE;
+        });
     }
     _connect(object,signal,callback) {const id=object.connect(signal,callback);this._signals.push([object,id]);}
-    _launch(action, button = null) {
+    _launch(action, button = null, tap = '') {
         const runtime=GLib.getenv('ZORIN11_RUNTIME_DIR') || GLib.build_filenamev([GLib.get_home_dir(),'.local/share/zorin11-hub']);
         const path=GLib.build_filenamev([runtime,'app.py']);
-        // GTK uses XWayland for desktop/group positioning; native Wayland clients
-        // are enumerated and controlled by Mutter through this extension.
-        const launcher=new Gio.SubprocessLauncher({flags:Gio.SubprocessFlags.NONE});
-        launcher.setenv('GDK_BACKEND','x11',true);
+        if (action === 'terminal') {
+            this._startProgram(action, [GLib.build_filenamev([runtime,'terminal.py'])]);
+            return;
+        }
         const args = ACTIONS[action].split(' ');
         if (action === 'start' || action === 'search') {
             const panel = button && Main.layoutManager.findMonitorForActor(button);
@@ -154,16 +242,49 @@ export default class Zorin11 extends Extension {
             const area = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(index);
             args.push('--start-area', ...[area.x, area.y, area.width, area.height].map(String));
         }
-        const argv = action === 'terminal' ? [GLib.build_filenamev([runtime,'terminal.py'])] : [path, ...args];
+        if (tap) args.push(tap);
+        // The running companion takes the command itself. A new Python per key press would take
+        // half a second of work each, and they would keep arriving after the keys are released.
+        const line = [path, ...args].map(arg => new TextEncoder().encode(`${arg}\0`));
+        const sent = GLib.get_monotonic_time();
+        this._unanswered++;
+        Gio.DBus.session.call(...COMPANION, new GLib.Variant('(oaaya{sv})', ['/local/zorin11/Gnome', line, {}]),
+            new GLib.VariantType('(i)'), Gio.DBusCallFlags.NO_AUTO_START, -1, null, (bus, result) => {
+                let status = 1;
+                try {
+                    [status] = bus.call_finish(result).deepUnpack();
+                } catch (e) {
+                    // No reply means that it stopped before it could answer.
+                    if ([Gio.DBusError.SERVICE_UNKNOWN, Gio.DBusError.NAME_HAS_NO_OWNER, Gio.DBusError.NO_REPLY].some(code => e.matches?.(Gio.DBusError, code)))
+                        status = null;
+                    // It is busy, and does this when it can.
+                    else if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.TIMED_OUT)) status = -1;
+                }
+                this._unanswered--;
+                if (!this._injections || status === -1) return;
+                if (status !== null) this._answered(action, status === 0, sent);
+                // The companion is not running. One new one is enough, however often the key is pressed.
+                else if (tap !== '--repeat' && !this._starting.has(action)) this._startProgram(action, [path, ...args]);
+            });
+    }
+    _startProgram(action, argv) {
+        // GTK uses XWayland for desktop/group positioning; native Wayland clients
+        // are enumerated and controlled by Mutter through this extension.
+        const launcher=new Gio.SubprocessLauncher({flags:Gio.SubprocessFlags.NONE});
+        launcher.setenv('GDK_BACKEND','x11',true);
         const started = GLib.get_monotonic_time();
         const process = launcher.spawnv(['/usr/bin/python3', ...argv]);
+        this._starting.add(action);
         process.wait_async(null, (_process, result) => {
+            this._starting.delete(action);
             try { process.wait_finish(result); } catch (e) { return; }
-            if (!this._injections) return;
-            // A running companion answers at once. An early error means nothing opened.
-            if (process.get_successful()) this._useNativeKeys(false);
-            else if (GLib.get_monotonic_time() - started < 10000000) this._openNative(action);
+            if (this._injections) this._answered(action, process.get_successful(), started);
         });
+    }
+    _answered(action, opened, since) {
+        // A running companion answers at once. An early error means nothing opened.
+        if (opened) this._useNativeKeys(false);
+        else if (GLib.get_monotonic_time() - since < 10000000) this._openNative(action);
     }
     _useNativeKeys(native) {
         if (this._nativeKeys === native) return;
@@ -323,8 +444,11 @@ export default class Zorin11 extends Extension {
         update();
     }
     _openSettings(page) {
+        return this._companion('--settings',page);
+    }
+    _companion(...args) {
         const runtime=GLib.getenv('ZORIN11_RUNTIME_DIR') || GLib.build_filenamev([GLib.get_home_dir(),'.local/share/zorin11-hub']);
-        return ['/usr/bin/env','GDK_BACKEND=x11','/usr/bin/python3',GLib.build_filenamev([runtime,'app.py']),'--settings',page];
+        return ['/usr/bin/env','GDK_BACKEND=x11','/usr/bin/python3',GLib.build_filenamev([runtime,'app.py']),...args];
     }
     _redirectTaskbarMenu() {
         // Settings entries in the taskbar's right-click menu open the companion.
@@ -337,13 +461,22 @@ export default class Zorin11 extends Extension {
         if (this._menuModule) return;
         this._menuModule = import(TASKBAR_MENU).then(({MyShowAppsIconMenu}) => {
             if (!this._injections) return;
-            const pages = {'gnome-control-center': 'home', 'zorin-appearance': 'personalization'};
-            const command = page => this._openSettings(page);
+            const replace = info => {
+                switch (info.cmd.length === 1 ? info.cmd[0] : '') {
+                case 'gnome-control-center': return {title: info.title, cmd: this._openSettings('home')};
+                case 'zorin-appearance': return {title: 'Personalize', cmd: this._openSettings('personalization')};
+                case 'nautilus': return {title: 'File Explorer', cmd: this._companion('--explorer')};
+                case 'gnome-system-monitor': {
+                    // Mission Center is optional, so keep the original without it.
+                    const id = 'io.missioncenter.MissionCenter.desktop';
+                    return Shell.AppSystem.get_default().lookup_app(id)
+                        ? {title: 'Task Manager', cmd: ['/usr/bin/gtk-launch', id]} : info;
+                }
+                default: return info;
+                }
+            };
             this._injections.overrideMethod(MyShowAppsIconMenu.prototype, '_appendItem', original => function (info) {
-                const page = info.cmd.length === 1 ? pages[info.cmd[0]] : null;
-                return original.call(this, page ? {
-                    title: page === 'home' ? info.title : 'Personalize', cmd: command(page),
-                } : info);
+                return original.call(this, replace(info));
             });
         }).catch(error => console.error('Taskbar menu:', error));
     }
@@ -380,16 +513,18 @@ export default class Zorin11 extends Extension {
         win.move_frame(true,Math.round(x),Math.max(area.y+12,area.y+area.height-r.height-12));
         win.make_above();win.activate(global.get_current_time());
     }
-    _windows(){return global.get_window_actors().map(a=>a.meta_window).filter(w=>w&&!w.is_override_redirect());}
+    // A closed window stays in the list until its closing animation ends.
+    _windows(){return global.get_window_actors().filter(a=>!a.is_destroyed()).map(a=>a.meta_window).filter(w=>w&&!w.is_override_redirect());}
     _window(id){const w=this._windows().find(w=>w.get_stable_sequence()===id);if(!w)throw Error('That window has closed.');return w;}
     _rows() {
         const focus=global.display.focus_window;
         return this._windows().map(w=>{
-            const r=w.get_frame_rect(),app=this._tracker.get_window_app(w);
+            const r=w.get_frame_rect(),app=this._tracker.get_window_app(w),maximized=w.get_maximized();
             return {id:w.get_stable_sequence(),title:w.get_title()||'',app:app?.get_id()||'',
                 cls:w.get_wm_class()||app?.get_id()||'',pid:w.get_pid(),
                 rect:[r.x,r.y,r.width,r.height],workspace:w.get_workspace()?.index()??0,
-                minimized:w.minimized,maximized:w.get_maximized()!==0,fullscreen:w.is_fullscreen(),
+                // Mutter's own half tiles count as maximized in one direction.
+                minimized:w.minimized,maximized:maximized!==0,tiled:maximized!==0&&maximized!==Meta.MaximizeFlags.BOTH,fullscreen:w.is_fullscreen(),
                 skip:w.skip_taskbar,type:w.get_window_type(),sticky:w.is_on_all_workspaces(),
                 resizable:w.allows_resize(),focused:w===focus};
         });
@@ -406,6 +541,7 @@ export default class Zorin11 extends Extension {
     }
     async CaptureAsync([id],invocation) {
         try {
+            if(!await this._allowed(invocation)||!this._bridge){invocation.return_value(new GLib.Variant('(s)',['']));return;}
             const w=this._window(id),actor=w.get_compositor_private();
             if(w.minimized||!actor||actor.width*actor.height>18000000){invocation.return_value(new GLib.Variant('(s)',['']));return;}
             const texture=actor.paint_to_content(null).get_texture();
@@ -418,7 +554,49 @@ export default class Zorin11 extends Extension {
             invocation.return_value(new GLib.Variant('(s)',[ok?GLib.base64_encode(bytes):'']));
         }catch(e){invocation.return_value(new GLib.Variant('(s)',['']));}
     }
-    Call(text) {
+
+    _allowed(invocation) {
+        const sender = invocation.get_sender();
+        if (!this._callers.has(sender)) {
+            this._callers.set(sender, new Promise(resolve => {
+                Gio.DBus.session.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                    'GetConnectionUnixProcessID', new GLib.Variant('(s)', [sender]), new GLib.VariantType('(u)'),
+                    Gio.DBusCallFlags.NONE, 3000, null, (bus, result) => {
+                        try {
+                            resolve(ownProgram(bus.call_finish(result).deepUnpack()[0]));
+                        } catch (e) {
+                            resolve(false);
+                        }
+                    });
+            }));
+        }
+        return this._callers.get(sender);
+    }
+
+    async _reply(invocation, open, work) {
+        try {
+            if (!open && !await this._allowed(invocation)) {
+                invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied',
+                    'Only the Windows 11 desktop may use this.');
+                return;
+            }
+            if (!this._bridge)
+                throw Error('The desktop extension is turned off.');
+            invocation.return_value(new GLib.Variant('(s)', [work()]));
+        } catch (error) {
+            invocation.return_dbus_error('org.gnome.gjs.JSError.Error', error.message ?? String(error));
+        }
+    }
+
+    CallAsync([text], invocation) {
+        let open = false;
+        try {
+            open = text.length < 200 && OPEN_CALLS.has(JSON.parse(text).op);
+        } catch (e) {}
+        this._reply(invocation, open, () => this._run(text));
+    }
+
+    _run(text) {
         if(text.length>65536)throw Error('Request too large');
         const p=JSON.parse(text), wm=global.workspace_manager;
         let result=true;
@@ -428,7 +606,7 @@ export default class Zorin11 extends Extension {
         case 'panels': result=(global.zorinTaskbar?.panels?.map(panel=>panel.panel)||[Main.panel]).map(panel=>({
             zorinStartVisible:panel.statusArea['zorin-menu']?.visible||false,
             windowsStartVisible:panel.statusArea['zorin11-start']?.visible||false}));break;
-        case 'snapshot': result={windows:this._rows(),current:wm.get_active_workspace_index(),count:wm.n_workspaces,
+        case 'snapshot': result={windows:this._rows(),announces:true,current:wm.get_active_workspace_index(),count:wm.n_workspaces,
             names:new Gio.Settings({schema_id:'org.gnome.desktop.wm.preferences'}).get_strv('workspace-names'),
             workareas:Main.layoutManager.monitors.map(monitor => {
                 const area = wm.get_active_workspace().get_work_area_for_monitor(monitor.index);
@@ -495,6 +673,8 @@ export default class Zorin11 extends Extension {
         this._startMonitor = null;
         this._taskbarSnapGroups?.destroy();
         this._taskbarSnapGroups = null;
+        // GNOME switches extensions off for the lock screen, but the windows stay where they are.
+        this._keptGroups = Main.sessionMode.isLocked ? this._dragSnapGroups?.kept() ?? this._keptGroups : null;
         this._dragSnapGroups?.destroy();
         this._dragSnapGroups = null;
         this._snapSuggestions?.destroy();
@@ -520,5 +700,8 @@ export default class Zorin11 extends Extension {
         for(const [actor,{id,destroyed,visible}] of this._hidden){try{actor.disconnect(id);actor.disconnect(destroyed);if(visible)actor.show();}catch(e){}}
         this._bridge?.unexport();this._bridge=null;if(this._owner)Gio.bus_unown_name(this._owner);this._owner=0;
         this._signals=[];this._buttons=[];this._hidden=new Map();
+        for(const timer of ['_announcing','_altTimer']){if(this[timer])GLib.source_remove(this[timer]);this[timer]=0;}
+        if(this._callersGone)Gio.DBus.session.signal_unsubscribe(this._callersGone);this._callersGone=0;
+        this._callers=new Map();
     }
 }

@@ -26,6 +26,17 @@ def _read(path, limit=8192):
         return ''
 
 
+def _read_end(path, limit):
+    """The newest part of a log. An entry cut in half at the start is skipped by update_events."""
+    try:
+        with path.open('rb') as stream:
+            size = stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, size - limit))
+            return stream.read(limit).decode(errors='replace').strip()
+    except OSError:
+        return ''
+
+
 def _load(path, kind=dict):
     try:
         data = json.loads(_read(path, 262144))
@@ -207,8 +218,9 @@ def device_name(product=Path('/sys/class/dmi/id/product_name')):
 
 def friendly_time(stamp, today=None):
     """Keep the date for older records, including snapshots from other years."""
+    from explorer import clock_format
     today = today or date.today()
-    clock = stamp.strftime('%I:%M %p').lstrip('0')
+    clock = stamp.strftime(clock_format().replace('%I', '%-I'))
     day = 'today' if stamp.date() == today else stamp.strftime('%b %d, %Y')
     return f'{day} at {clock}'
 
@@ -486,7 +498,7 @@ def shell_crashes(first):
 def timeline(today=None, history=HISTORY, apt=Path('/var/log/apt/history.log')):
     today = today or date.today()
     first = (today - timedelta(days=6)).isoformat()
-    records = list(update_events(_load(history, list), _read(apt, 1024 * 1024)))
+    records = list(update_events(_load(history, list), _read_end(apt, 1024 * 1024)))
     notes = []
     try:
         crashes, partial = shell_crashes(first)

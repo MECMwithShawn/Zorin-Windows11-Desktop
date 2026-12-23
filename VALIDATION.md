@@ -878,3 +878,19 @@ Six display parser/collector tests and the GTK/D-Bus fixture passed, including r
 - Run `ZORIN11_TEST_FRACTIONAL=mixed python3 tests/gnome_live.py` for private 125% and 100% displays, or use `ZORIN11_TEST_FRACTIONAL=1` for 125% and 150%. Both passed with secondary-panel Start and Search, keyboard placement on the primary display, Settings, Task View, native Wayland windows and a thumbnail capture. The extra panel command exists only in the test session’s copy of the extension.
 - The Explorer browser test checks 20 logical pixels at 100%, 125%, 150% and 200%, then returns to 100%. A separate GTK check measured centered Task View previews for one and two visible windows and restored the four-column grid after clearing the filter.
 - Physical monitor wake, unplugging cables, live package installation, power loss during a save and cloud sharing permissions remain untested.
+
+## Shortcut clashes, shell theme changes and app search (2026-12-23)
+
+- `tests/shortcut_clash_live.py` (private headless GNOME Shell) presses Win+S and Win+I across six extension reloads, checks both Zorin keys return when the theme is turned off and that a moved key is kept, reads the taskbar's right-click menu, and switches dark/light and high contrast. The previous release fails seven of its ten checks.
+- `test_center_ui.cjs` opens other Settings pages after Personalization and counts leftover rows.
+- `test_unified_search.py` covers app keywords and the system name of a personally renamed app.
+
+## Final audit fixes (2026-12-23)
+
+- Every finding of the December 22 audit was reproduced on the earlier version where possible, fixed, and tested again: Alt+Tab, Task View, Snap Layouts at 200%, Settings without Bluetooth or 3D graphics, short searches, folder moves, undo, the start-up switch, YubiKey updates and the Snipping Tool.
+- `test_search_window_live.py` opens Search with recent apps. Without them it missed that Search opened as an empty window.
+- `tests/shortcut_clash_live.py` uses GNOME's standard mode and dconf, so its result doesn't depend on who runs it.
+- Install, update and undo ran with the real commands in a private GNOME Shell with two displays, from a fresh system, the published version and two versions in a row. Only the test user's own changes were left after undo.
+- GNOME Shell can lock up when a setting changes at the moment it frees old settings objects (its main thread waits for dconf, and dconf's thread waits for GJS). Undo set this off in 2 of 32 runs, because it changed settings about 10 seconds after switching the extensions off, when the Shell cleans up after them. Undo now waits 12 seconds first, and changes each program's settings in one step. The next 32 runs had no lock-up.
+- `ZORIN11_TEST_HOVER_SCALE=200` covers Snap Layouts from the maximize button at 200%, which never opened before.
+- Not tested: a real YubiKey, a PC without Bluetooth or 3D graphics, a wireless mouse, and a drive that refuses folder renames. All were simulated.

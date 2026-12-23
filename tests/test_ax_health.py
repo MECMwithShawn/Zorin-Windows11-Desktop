@@ -29,6 +29,14 @@ class PerformanceTests(unittest.TestCase):
         for message in ('Latest snapshot · unavailable', 'Latest snapshot is incomplete · check Recovery'):
             self.assertEqual(h.restore_label(message), message)
 
+    def test_overview_clock_follows_the_language(self):
+        import explorer
+        for clock, hour, expected in (('%I:%M %p', 16, 'today at 4:05 PM'), ('%I:%M %p', 0, 'today at 12:05 AM'),
+                                      ('%H:%M', 16, 'today at 16:05'), ('%H:%M', 0, 'today at 00:05')):
+            stamp = datetime(2024, 2, 29, hour, 5)
+            with patch.object(explorer, 'clock_format', return_value=clock):
+                self.assertEqual(h.friendly_time(stamp, stamp.date()), expected)
+
     def test_processor_and_memory(self):
         first = h.cpu_ticks('cpu 1 2 3 4 5 6 7 8 9 10\ncpu1 1 2 3 4')
         self.assertEqual(first, (36, 9))
@@ -145,6 +153,20 @@ class ReliabilityTests(unittest.TestCase):
             self.assertIn('Accessibility bridge', labels['Desktop session crash'])
             self.assertIn('shell library', labels['Desktop shell process'])
             self.assertNotIn('private title', str(events))
+
+    def test_long_package_history_keeps_the_newest_entries(self):
+        entry = 'Start-Date: {}  10:00:00\nInstall: {}:amd64 (1.0)\nEnd-Date: {}  10:00:05\n\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp)/'apt'
+            log.write_text(entry.format('2024-01-01', 'first', '2024-01-01')
+                           + entry.format('2024-01-01', 'x'*200, '2024-01-01') * 5000
+                           + entry.format('2024-02-29', 'newest', '2024-02-29'))
+            self.assertGreater(log.stat().st_size, 1024 * 1024)
+            with patch.object(h.event_logs, 'capture', return_value=(b'', '')):
+                _, events, _ = h.timeline(date(2024, 2, 29), Path(tmp)/'history', log)
+            self.assertTrue(any('newest' in str(event) for event in events), events[:3])
+            self.assertEqual(h._read_end(Path(tmp)/'missing', 10), '')
+            self.assertEqual(h._read_end(log, 1024 * 1024).split('\n')[-1], 'End-Date: 2024-02-29  10:00:05')
 
     def test_timeline_seven_day_scope_sorted_with_partial_journal(self):
         day = date(2026, 12, 18)

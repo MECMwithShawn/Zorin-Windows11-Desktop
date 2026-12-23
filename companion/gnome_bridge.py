@@ -29,6 +29,29 @@ def call(op, **values):
         Gio.DBusCallFlags.NONE,3000,None)
     return json.loads(result.unpack()[0])
 
+def scale():
+    """How many of the Shell's pixels GTK counts as one: 2 at 200%, but 1 while fractional scaling is on."""
+    from gi.repository import Gdk
+    root=Gdk.get_default_root_window()
+    return root.get_scale_factor() if root else 1
+
+def to_gtk(values):
+    factor=scale()
+    return tuple(values) if factor==1 else tuple(int(value/factor) for value in values)
+
+def follow(read,interval,data):
+    """Read again after every change of windows, focus or desktops. Returns a function that stops it.
+
+    Between an update and the next sign-in the Shell still runs the old extension, which announces
+    nothing. That one is asked at the given interval, as before."""
+    announced=data.get('announces')
+    timer=GLib.timeout_add(5000 if announced else interval,read)
+    if not announced:return lambda:GLib.source_remove(timer)
+    bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+    signal=bus.signal_subscribe('local.zorin11.Gnome','local.zorin11.Gnome','Changed','/local/zorin11/Gnome',
+        None,Gio.DBusSignalFlags.NONE,lambda *_:read())
+    return lambda:(GLib.source_remove(timer),bus.signal_unsubscribe(signal))
+
 def snapshot_async(callback):
     """One cancellable background read; callbacks run on the GTK main loop."""
     cancel=Gio.Cancellable()
@@ -71,18 +94,20 @@ class Window:
     def get_class_instance_name(self):return self.row()['app'].removesuffix('.desktop') or self.get_class_group_name()
     def get_pid(self):return self.row()['pid']
     def get_application_id(self):return self.row().get('app','')
-    def get_geometry(self):return tuple(self.row()['rect'])
+    def get_geometry(self):return to_gtk(self.row()['rect'])
     def get_client_window_geometry(self):return self.get_geometry()
     def is_minimized(self):return self.row()['minimized']
-    def is_maximized(self):return self.row()['maximized']
-    is_maximized_horizontally=is_maximized
-    is_maximized_vertically=is_maximized
+    # A window tiled to one side by GNOME counts as maximized in one direction only.
+    def is_maximized(self):return self.row()['maximized'] and not self.row().get('tiled',False)
+    def is_maximized_horizontally(self):return self.row()['maximized']
+    is_maximized_vertically=is_maximized_horizontally
     def is_fullscreen(self):return self.row()['fullscreen']
     def is_skip_tasklist(self):return self.row()['skip'] or min(self.row()['rect'][2:]) <= 0 or self.get_name() in ('Zorin 11 Start','Zorin 11 Search','Quick settings','Notifications and calendar','Desktop group','Task view','Snap layouts','Snap assist','Window switcher','Switch windows')
     def get_window_type(self):
         from gi.repository import Wnck
         return {0:Wnck.WindowType.NORMAL,1:Wnck.WindowType.DESKTOP,2:Wnck.WindowType.DOCK,3:Wnck.WindowType.DIALOG,4:Wnck.WindowType.DIALOG}.get(self.row()['type'],Wnck.WindowType.UTILITY)
     def get_workspace(self):return Workspace(self.screen,self.row()['workspace'])
+    def is_in_viewport(self,workspace):return self.get_workspace()==workspace
     def is_pinned(self):return self.row()['sticky']
     is_sticky=is_pinned
     def get_actions(self):
@@ -97,14 +122,19 @@ class Window:
     def unmaximize(self):self.action('unmaximize')
     def set_fullscreen(self,value):self.action('fullscreen',value=value)
     def move_to_workspace(self,workspace):self.action('workspace',index=workspace.index)
-    def set_geometry(self,gravity,mask,x,y,w,h):self.action('move',rect=[x,y,w,h])
+    def set_geometry(self,gravity,mask,*rect):
+        factor=scale();self.action('move',rect=[value*factor for value in rect])
     def get_icon(self):
         from gi.repository import Gtk
         try:app=Gio.DesktopAppInfo.new(self.row()['app']) if self.row()['app'] else None
         except TypeError:app=None
-        icon=app.get_icon() if app else Gio.ThemedIcon.new('application-x-executable')
-        info=Gtk.IconTheme.get_default().lookup_by_gicon(icon,64,0)
-        return info.load_icon() if info else None
+        # A launcher may name no icon, or one that is gone. That must not stop a whole panel.
+        for icon in (app.get_icon() if app else None,Gio.ThemedIcon.new('application-x-executable')):
+            info=Gtk.IconTheme.get_default().lookup_by_gicon(icon,64,0) if icon else None
+            try:
+                if info:return info.load_icon()
+            except GLib.Error:pass
+        return None
     get_mini_icon=get_icon
 
 class Screen:
@@ -113,7 +143,7 @@ class Screen:
         # A synchronous read must not consume changes before the async poll
         # calls listeners. Emitting here would reenter window operations.
         self.event_data=self.data
-        self.timer=GLib.timeout_add(350,self.poll)
+        self.stop=follow(self.poll,350,self.data)
     def force_update(self):
         data=call('snapshot');self.revision+=1;self.data=data
     def connect(self,name,callback):
@@ -128,7 +158,11 @@ class Screen:
         revision=self.revision
         def received(data,error):
             self.pending=None
-            if self.closed or error or revision!=self.revision:return
+            if self.closed or error:return
+            if revision!=self.revision:
+                # A direct read was faster. The change was announced only once, so ask again for it.
+                if data.get('announces'):self.poll()
+                return
             old=self.event_data
             self.data=self.event_data=data;self.revision+=1
             live={r['id'] for r in data['windows']}
@@ -152,18 +186,18 @@ class Screen:
     def get_window_manager_name(self):return 'GNOME Mutter'
     def close(self):
         if self.closed:return
-        self.closed=True;GLib.source_remove(self.timer);self.handlers.clear()
+        self.closed=True;self.stop();self.handlers.clear()
         if self.pending:self.pending.cancel();self.pending=None
 
 class LifetimeWatch:
     def __init__(self,closed,failed):
         self.closed=closed;self.ids=set();self.process=self;self.stopped=False;self.pending=None
-        self.timer=GLib.timeout_add(500,self.tick)
+        self.stop=follow(self.tick,500,call('snapshot'))
     def poll(self):return None
     def track(self,ids):self.ids=set(ids);return True
     def tick(self):
         if self.stopped:return False
-        if self.pending:return True
+        if self.pending or not self.ids:return True
         tracked=set(self.ids)
         def received(data,error):
             self.pending=None
@@ -178,5 +212,5 @@ class LifetimeWatch:
         return True
     def close(self):
         if self.stopped:return
-        self.stopped=True;GLib.source_remove(self.timer)
+        self.stopped=True;self.stop()
         if self.pending:self.pending.cancel();self.pending=None

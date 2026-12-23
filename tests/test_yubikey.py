@@ -216,6 +216,20 @@ class PrivateKeyring(unittest.TestCase):
             self.assertIn('PASS', r.stdout)
 
 
+class WaitList(unittest.TestCase):
+    def test_the_last_service_counts_without_a_line_break(self):
+        script = (HERE.parent / 'yubikey/setup.sh').read_text()
+        part = script[script.index('waits_file='):script.index('dropin=')]
+        with tempfile.TemporaryDirectory() as config:
+            listed = Path(config, 'zorin11-hub/yubikey-wait-units')
+            listed.parent.mkdir()
+            for text in ('one\ntwo.service\nsystem:three\n', 'one\n\ntwo.service\nsystem:three', 'system:three\none\ntwo'):
+                listed.write_text(text)
+                run = subprocess.run(['bash', '-euc', part + 'echo "${wait_units[*]}/${wait_system_units[*]}"'],
+                                     env=dict(os.environ, XDG_CONFIG_HOME=config), capture_output=True, text=True)
+                self.assertEqual(run.stdout, 'one two/three\n', run.stderr)
+
+
 class WaitForUnlock(unittest.TestCase):
     """`wait` holds login apps back until the keyrings open or this sign-in's attempt is over."""
 

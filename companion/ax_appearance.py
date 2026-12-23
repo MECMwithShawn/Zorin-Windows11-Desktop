@@ -5,12 +5,14 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 from urllib.parse import unquote, urlparse
 import uuid
 
 from gi.repository import Gio, GLib
 
 CONFIG = Path(os.environ.get('ZORIN11_CONFIG_DIR', Path.home()/'.config/zorin11-hub'))/'ax-appearance.json'
+DAMAGED = 'ax-appearance-damaged-'
 MATERIALS = {'solid': (1.0, 0), 'satin': (0.90, 12), 'frost': (0.79, 26)}
 DEFAULT = dict(midnight=True, midnight_desktop=True, enabled=False, accent='#60cdff', wallpaper=False, material='satin', radius=10,
                height=34, speed=140, osd='default', schedule='off', light=420, dark=1200)
@@ -45,7 +47,17 @@ def validated(values):
 def read():
     if not CONFIG.is_file():
         return DEFAULT.copy()
-    return validated(json.loads(CONFIG.read_text()))
+    try:
+        return validated(json.loads(CONFIG.read_text()))
+    except ValueError as error:
+        # Keep the damaged file for recovery, and start from the defaults.
+        aside = CONFIG.with_name(time.strftime(DAMAGED+'%Y%m%d-%H%M%S.json'))
+        try:
+            os.replace(CONFIG, aside)
+            print(f'Appearance: {error} The file was kept as {aside.name}.', file=sys.stderr, flush=True)
+        except OSError:
+            pass  # Another window did it first, or the folder is read-only.
+        return DEFAULT.copy()
 
 
 def store(values, previous):
@@ -207,6 +219,10 @@ def build(ui):
 
     page = ui.box()
     state = read()
+    aside = sorted(CONFIG.parent.glob(DAMAGED+'*'))
+    if aside and not CONFIG.exists():
+        pack(page, ui.label('Your saved appearance could not be read, so these are the defaults. '
+                            f'The old file is kept as {aside[-1]}.'))
     card = ui.card(page, 'Desktop surfaces',
                    'Preview changes here before applying them. High contrast takes precedence.')
     preview = pack(card, ui.row())

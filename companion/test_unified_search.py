@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import threading
@@ -31,6 +33,29 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(self.search('airplane')['results'][0]['id'],'network')
         self.assertEqual(self.search('paired')['results'][0]['id'],'devices')
         self.assertEqual(self.search('indexed')['results'],[])
+
+    def test_apps_are_found_by_keywords_from_the_start_of_a_word(self):
+        self.apps=[dict(id='notes.desktop',name='Notepad',description='Edit files',icon='',terms=unified_search.words('Text Editor; Café Start'))]
+        for query in ('text editor','Text Ed','editor','cafe','notepad text'):
+            self.assertEqual([r['id'] for r in self.search(query)['results'] if r['kind']=='app'],['notes.desktop'],query)
+        for query in ('art','ditor','text missing'):
+            self.assertEqual([r for r in self.search(query)['results'] if r['kind']=='app'],[],query)
+
+    def test_a_renamed_app_keeps_its_system_name_as_a_search_word(self):
+        code='''
+import app
+from gi.repository import Gio
+item=Gio.DesktopAppInfo.new("viewer.desktop")
+assert item.get_display_name()=="Photos"
+terms=app.app_terms("viewer.desktop",item).split()
+assert {"photos","image","viewer","picture","slideshow"}<=set(terms),terms
+'''
+        for base,name,extra in (('home','Photos',''),('system','Image Viewer','GenericName=Picture Viewer\nKeywords=Slideshow;\n')):
+            folder=self.root/base/'applications';folder.mkdir(parents=True)
+            (folder/'viewer.desktop').write_text(f'[Desktop Entry]\nType=Application\nName={name}\nExec=/bin/true\n{extra}')
+        result=subprocess.run([sys.executable,'-c',code],cwd=Path(__file__).parent,capture_output=True,text=True,
+            env=dict(os.environ,XDG_DATA_HOME=str(self.root/'home'),XDG_DATA_DIRS=str(self.root/'system')+':/usr/share'))
+        self.assertEqual(result.returncode,0,result.stderr)
 
     def test_excludes_hidden_dependencies_links_and_special_files(self):
         for name in ('.private','node_modules','build'):

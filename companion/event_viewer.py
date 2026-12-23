@@ -114,7 +114,7 @@ class EventWindow(Gtk.ApplicationWindow):
         controls.pack_end(self.auto, False, False, 0)
         body = Gtk.Box(spacing=16)
         outer.pack_start(body, True, True, 0)
-        self.scopes = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.scopes = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)  # Always one chosen; Ctrl+click clears SINGLE.
         self.scopes.set_size_request(155, -1)
         for key, label, icon in [('application', 'Application', 'view-grid-symbolic'),
                                   ('system', 'System', 'computer-symbolic'), ('kernel', 'Kernel', 'utilities-terminal-symbolic')]:

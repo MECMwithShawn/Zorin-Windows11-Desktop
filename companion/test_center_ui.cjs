@@ -29,6 +29,12 @@ const {pathToFileURL} = require('node:url');
     await header('Home');
     assert.equal(await page.getByText('Control Center',{exact:true}).count(),0);
     assert.equal(await page.locator('.settings-sidebar nav button').count(),15);
+    // Two rows sharing one key used to be left behind on every page opened after Personalization.
+    for (const [id, title, wanted] of [['personalization','Personalization',1],['apps','Apps',0],
+      ['personalization','Personalization',1],['accounts','Accounts',0],['home','Home',0]]) {
+      await show(id);await header(title);
+      assert.equal(await page.locator('.settings-content').getByText('Colors and materials',{exact:true}).count(),wanted,title);
+    }
     await page.evaluate(()=>window.receive({type:'settings-navigation',command:'sample',overview:{
       health:{checks:[[false,'Review pending security updates','updates']]},
       meters:{resources:{CPU:[0,'test'],GPU:[null,'Unavailable'],Memory:[50], 'System disk':[82]}}
@@ -125,6 +131,15 @@ const {pathToFileURL} = require('node:url');
       assert.equal(await page.evaluate(()=>window.actions.filter(m=>m.action==='settings-task-view-button').at(-1).value),false);
       await show('desktop-about'); await page.getByText('Installed parts').waitFor();
     }
+    // Without a sound device there is nothing to set.
+    const sound=(volume,outputs)=>page.evaluate(d=>window.receive({type:'state',data:{...window.desktopState,...d}}),{volume,outputs,muted:false});
+    await sound(null,[]); await show('sound');
+    await page.getByText('No output devices are available.').waitFor();
+    for(const control of [page.getByRole('slider',{name:'Volume'}),page.getByRole('switch',{name:'Mute',exact:true})])
+      assert.ok(await control.isDisabled());
+    await sound(40,[{id:'speaker',name:'Speakers'}]);
+    await page.getByText('No output devices are available.').waitFor({state:'detached'});
+    assert.ok(await page.getByRole('switch',{name:'Mute',exact:true}).isEnabled());
     await page.evaluate(() => window.receive({type:'state',data:{mode:'explorer',path:'/tmp',
       title:'Test',entries:[],places:[],clouds:[]}}));
     await page.getByRole('button',{name:'More options',exact:true}).click();

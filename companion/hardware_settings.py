@@ -99,7 +99,10 @@ def csv_text(value):
 def export(path=DB, destination=None):
     """Export locally, without the private coverage file or device serial numbers."""
     if destination is None:
-        destination = Path.home()/'Documents'
+        from gi.repository import GLib
+        # Named in the person's language, or moved elsewhere.
+        destination = Path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS)
+                           or Path.home()/'Documents')
     now = int(time.time())
     info = snapshot(path)
     if not info.get('latest'):

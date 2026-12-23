@@ -7,6 +7,7 @@ from dbus.mainloop.glib import DBusGMainLoop
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, GLib, Gdk
+from hardware_controls import bluez_available
 
 DEVICE = 'org.bluez.Device1'
 ADAPTER = 'org.bluez.Adapter1'
@@ -103,7 +104,8 @@ class PairingSession:
         self.changed, self.status, self.prompt, self.dismiss = changed, status, prompt, dismiss
         self.bus = dbus.SystemBus(private=True, mainloop=DBusGMainLoop())
         self.bus.set_exit_on_disconnect(False)
-        self.owner = self.bus.get_name_owner('org.bluez')
+        if not bluez_available(self.bus): raise ValueError('no adapter was found.')
+        self.owner = self.bus.activate_name_owner('org.bluez')  # The service may not be running yet.
         self.agent = PairingAgent(self)
         self.objects = {}; self.started = set(); self.starting = set()
         self.scanning = False; self.closed = False; self.registered = False
@@ -234,7 +236,7 @@ class PairingWindow(Gtk.Window):
         try:
             self.session=PairingSession(self.receive,self.set_status,self.prompt,self.dismiss_prompt)
             self.session.start()
-        except dbus.DBusException as error:
+        except (dbus.DBusException,ValueError) as error:
             self.set_status('Bluetooth is unavailable: '+str(error));self.scan.set_sensitive(False)
         self.show_all();self.search.grab_focus()
 

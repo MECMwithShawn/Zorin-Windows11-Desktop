@@ -15,6 +15,16 @@ def normalized(value):
     return ''.join(c for c in unicodedata.normalize('NFKD', value.casefold()) if not unicodedata.combining(c))
 
 
+def words(text):
+    return ' '.join(dict.fromkeys(''.join(c if c.isalnum() else ' ' for c in normalized(text)).split()))
+
+
+def started(text, query):
+    """Keywords only count from the start of a word, so 'art' does not find 'start'."""
+    tokens = tuple(query.split())
+    return ' '.join(w for w in text.split() if w.startswith(tokens)) if tokens else ''
+
+
 def score(name, terms, query):
     name, terms = normalized(name), normalized(terms)
     if not all(t in name+' '+terms for t in query.split()):return None
@@ -33,7 +43,7 @@ def search(query, apps, roots, cancelled, *, exclusions=(), max_entries=25000, s
         if rank is not None:matches.append((rank,item))
     if not query:return dict(results=[],limited=False,scope=[str(p) for p in roots])
     for app in apps:
-        add(dict(app,kind='app',key='app:'+app['id']),app.get('description',''))
+        add(dict(app,kind='app',key='app:'+app['id']),app.get('description','')+' '+started(app.get('terms',''),query))
     for ident,title,*_ in CATALOG['sections']+CATALOG['subpages']:
         add(dict(kind='setting',key='setting:'+ident,id=ident,name=title,description='Settings'),CATALOG['terms'].get(ident,''))
     deadline=time.monotonic()+seconds;seen=set();count=0;limited=False

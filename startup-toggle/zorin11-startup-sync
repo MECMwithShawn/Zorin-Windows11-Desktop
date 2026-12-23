@@ -1,32 +1,38 @@
 #!/bin/bash
 # Makes the "Windows 11 Desktop" checkbox in Startup Applications control the
 # whole Windows 11 layout: unticked = Zorin's own desktop, ticked = Windows 11.
-# Run by zorin11-startup-sync.path whenever that checkbox changes.
+# Run by zorin11-startup-sync.path whenever the checkbox's file is written. Updates
+# write it too, so this acts only when the tick itself has changed.
 set -u
 entry="$HOME/.config/autostart/zorin11-desktop.desktop"
+# Exists while the box is unticked. Lists the extensions to switch on again.
+off="${XDG_STATE_HOME:-$HOME/.local/state}/zorin11-gnome/startup-switch-off"
 exts=(zorin11@zorin-os-fixes zorin11-desktop@zorin-os-fixes zorin11-motion@zorin-os-fixes
-      zorin11-lockscreen@zorin-os-fixes zorin11-audio@zorin-os-fixes)
+      zorin11-lockscreen@zorin-os-fixes zorin11-glass@zorin-os-fixes zorin11-audio@zorin-os-fixes)
 
 [ -f "$entry" ] || exit 0   # entry removed: leave everything as it is
 if grep -qiE '^(X-GNOME-Autostart-enabled=false|Hidden=true)' "$entry"; then
-    action=disable
+    [ -e "$off" ] && exit 0
+    action=disable change=()
+    enabled=$(gsettings get org.gnome.shell enabled-extensions)
+    disabled=$(gsettings get org.gnome.shell disabled-extensions)
+    for e in "${exts[@]}"; do
+        [[ $enabled == *"'$e'"* && $disabled != *"'$e'"* ]] && change+=("$e")
+    done
+    # What you had switched off yourself stays off later. If even the main one is
+    # off by now, there is no telling what was on with it, so all will come back.
+    again=("${change[@]}")
+    [ "${again[0]:-}" = "${exts[0]}" ] || again=("${exts[@]}")
+    mkdir -p "${off%/*}" && printf '%s\n' "${again[@]}" > "$off" || exit 1
 else
+    [ -e "$off" ] || exit 0
     action=enable
+    mapfile -t change < "$off"
 fi
-
-# Only touch extensions that are not already in the wanted state.
-enabled=$(gsettings get org.gnome.shell enabled-extensions)
-changed=0
-for e in "${exts[@]}"; do
-    if [ "$action" = enable ] && [[ $enabled != *"'$e'"* ]]; then
-        gnome-extensions enable "$e" && changed=1
-    elif [ "$action" = disable ] && [[ $enabled == *"'$e'"* ]]; then
-        gnome-extensions disable "$e" && changed=1
-    fi
-done
+for e in "${change[@]}"; do gnome-extensions "$action" "$e"; done
+[ "$action" = enable ] && rm -f "$off"
 # Either choice needs extensions switched on (Jelly Mode is an extension too).
 if [ "$(gsettings get org.gnome.shell disable-user-extensions)" = true ]; then
-    gsettings set org.gnome.shell disable-user-extensions false; changed=1
+    gsettings set org.gnome.shell disable-user-extensions false
 fi
-[ "$changed" = 1 ] && echo "Windows 11 layout: ${action}d"
-exit 0
+echo "Windows 11 layout: ${action}d"

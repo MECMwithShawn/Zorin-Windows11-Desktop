@@ -35,6 +35,24 @@ class HardwareTests(unittest.TestCase):
         self.assertFalse(controls.power_snapshot()['batterySaverAvailable'])
         self.assertEqual(controls.power_snapshot()['powerProfiles'],[])
 
+    def test_bluez_is_asked_only_when_it_can_answer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for running,adapter,expected in ((True,False,True),(False,True,True),(False,False,False)):
+                self.bus.name_has_owner.return_value=running
+                with self.subTest(running=running,adapter=adapter),patch.object(controls,'BLUETOOTH',Path(directory)/('' if adapter else 'missing')):
+                    self.assertEqual(controls.bluez_available(self.bus),expected)
+                    if expected:continue
+                    with self.assertRaisesRegex(ValueError,'No Bluetooth adapter'):controls.connect_bluetooth('/device',True)
+                    self.bus.get_object.assert_not_called()
+
+    def test_power_supplies_leave_out_accessories(self):
+        with tempfile.TemporaryDirectory() as directory,patch.object(controls,'POWER_SUPPLY',Path(directory)):
+            self.assertEqual(list(controls.power_supplies()),[])
+            for name,scope in dict(BAT0=None,AC='System',hidpp_battery_0='Device',ups='Unknown').items():
+                (Path(directory)/name).mkdir()
+                if scope:(Path(directory)/name/'scope').write_text(scope+'\n')
+            self.assertEqual({s.name for s in controls.power_supplies()},{'BAT0','AC','ups'})
+
     def test_legacy_power_service_fallback(self):
         self.bus.get_object.side_effect=[dbus.DBusException('missing modern name'),object()]
         with patch.object(controls.dbus,'Interface',return_value=self.props):

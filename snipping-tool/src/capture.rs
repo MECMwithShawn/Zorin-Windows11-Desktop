@@ -1,7 +1,11 @@
 use gdk::prelude::*;
 use gdk_pixbuf::Pixbuf;
 use glib::variant::ToVariant;
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    time::{Duration, SystemTime},
+};
 use x11rb::{
     connection::Connection,
     protocol::xproto::{AtomEnum, ConnectionExt, MapState},
@@ -105,7 +109,12 @@ fn windows_inner() -> Result<Vec<Rect>, Box<dyn std::error::Error>> {
     Ok(result)
 }
 // Wayland capture is mediated by the desktop portal, including user consent.
-pub fn portal(done: impl FnOnce(Result<Pixbuf, String>) + 'static) -> Result<(), String> {
+// GNOME's picker also saves the snip itself; that file comes back with the picture.
+pub fn portal(
+    done: impl FnOnce(Result<(Pixbuf, Option<PathBuf>), String>) + 'static,
+) -> Result<(), String> {
+    // Some file systems keep times to two seconds.
+    let asked = SystemTime::now() - Duration::from_secs(2);
     portal_request("Screenshot", move |r| {
         done(r.and_then(|results| {
             let uri = results
@@ -113,7 +122,11 @@ pub fn portal(done: impl FnOnce(Result<Pixbuf, String>) + 'static) -> Result<(),
                 .and_then(|v| v.get::<String>())
                 .ok_or("No screenshot returned")?;
             let (file, _) = glib::filename_from_uri(&uri).map_err(|e| e.to_string())?;
-            crate::load_image(&file)
+            let image = crate::load_image(&file)?;
+            // Only a file made for this request is ours to keep, move or remove.
+            let made = std::fs::symlink_metadata(&file)
+                .is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t >= asked));
+            Ok((image, made.then_some(file)))
         }))
     })
 }

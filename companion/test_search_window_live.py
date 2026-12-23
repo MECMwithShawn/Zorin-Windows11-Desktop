@@ -105,8 +105,10 @@ def test():
         end=time.monotonic()+15
         while not main(lambda:bool(getattr(hub,'search',None) and hub.search.ready)):
             assert time.monotonic()<end,'Search did not load';time.sleep(.1)
-        main(lambda:hub.toggle_search());assert main(lambda:hub.search.get_visible() and not hub.start.get_visible())
-        until(lambda:len(names())>=8,'recent files');capture('home')
+        # Recent apps are there before the first answer. They must not stop the window from appearing.
+        recent=main(lambda:[i for i in hub.apps][:3]);assert recent
+        main(lambda:hub.store.state.__setitem__('recent',recent));main(lambda:hub.toggle_search());assert main(lambda:hub.search.get_visible() and not hub.start.get_visible())
+        until(lambda:len(names())>=8+len(recent),'recent apps and files');assert 'Recent apps' in js('document.body.innerText');capture('home')
         type_text('resume + pdf');assert names()==['Alex Resume 2026.pdf'],names()
         assert 'PDF' in js('document.querySelector(".search-notes").innerText')
         until(lambda:js('!!document.querySelector(".preview-content img")'),'the PDF preview')
@@ -134,7 +136,7 @@ def test():
         main(lambda:hub.search.send({'type':'escape'}));until(lambda:not main(lambda:hub.search.get_visible()),'Escape to close')
         # Typing in Start uses the same engine.
         main(lambda:hub.show_start());time.sleep(.3);assert main(lambda:hub.start.get_visible() and not hub.search.get_visible())
-        print('PASS: Search opens on its own; PDF, DOCX and photo filters, typo, document text, previews, thumbnails, new and deleted files, keyboard, Escape',flush=True)
+        print('PASS: Search opens on its own, with recent apps; PDF, DOCX and photo filters, typo, document text, previews, thumbnails, new and deleted files, keyboard, Escape',flush=True)
     except Exception:
         import traceback;traceback.print_exc();failures.append(1);capture('failure')
     finally:

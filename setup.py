@@ -234,7 +234,7 @@ def main():
         if not args.skip_terminal and platform.machine()!='x86_64':raise SystemExit('Pinned terminal tools require x86-64; use --skip-terminal on other architectures.')
         # Everything that downloads or builds comes first, so a failure there
         # leaves the desktop exactly as it was.
-        upgrading=gnome_setup.BACKUP.exists()
+        upgrading=gnome_setup.completed()
         started=False
         try:
             install_icons()

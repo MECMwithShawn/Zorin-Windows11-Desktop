@@ -1,7 +1,6 @@
 """Explicitly enabled, session-local hardware transition rules. No app launches."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import time
 
@@ -30,10 +29,11 @@ def save_rules(rules):
 
 
 def power():
-    root = Path('/sys/class/power_supply')
-    if not any(p.read_text().strip() == 'Battery' for p in root.glob('*/type')):
+    from hardware_controls import power_supplies
+    supplies = list(power_supplies())
+    if not any((s/'type').read_text().strip() == 'Battery' for s in supplies):
         return None
-    connections = [f.read_text().strip() for f in root.glob('*/online')]
+    connections = [(s/'online').read_text().strip() for s in supplies if (s/'online').is_file()]
     if connections:
         return 'ac' if '1' in connections else 'battery'
 

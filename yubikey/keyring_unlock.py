@@ -429,6 +429,79 @@ def password(args):
     return 0
 
 
+PROMPTER = 'org.gnome.keyring.internal.Prompter'
+
+
+def keyring_owner(bus):
+    """The bus address of the running keyring service, or None if something else answers for it."""
+    from gi.repository import Gio, GLib
+
+    def ask(method, name, reply):
+        return bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method,
+                             GLib.Variant('(s)', (name,)), GLib.VariantType(reply),
+                             Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
+    try:
+        owner = ask('GetNameOwner', SECRETS, '(s)')
+        process = Path('/proc')/str(ask('GetConnectionUnixProcessID', owner, '(u)'))
+    except GLib.Error:
+        return None
+    try:
+        program = os.readlink(process/'exe')
+    except PermissionError:
+        # The service protects its memory, which also hides its program from us.
+        try:
+            program = (process/'comm').read_text().strip()
+        except OSError:
+            return None
+        return owner if 'gnome-keyring-daemon'.startswith(program) and len(program) == 15 else None
+    except OSError:
+        return None
+    return owner if os.path.basename(program.removesuffix(' (deleted)')) == 'gnome-keyring-daemon' else None
+
+
+def watch(args):
+    """Says who asked for the keyring prompt that is showing, for the desktop extension.
+
+    GNOME passes a prompt's answer to whichever program opened it, without saying which one that
+    is. This follows those requests on the session bus and answers each of the extension's checks
+    with 'keyring' only when the latest one came from the keyring service."""
+    from gi.repository import Gio
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    monitor = subprocess.Popen(['dbus-monitor', '--session', '--binary', f"type='method_call',interface='{PROMPTER}'"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    def finish(*_):
+        monitor.terminate()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, finish)
+    latest, data = None, b''
+    try:
+        while True:
+            chunk = os.read(monitor.stdout.fileno(), 65536)
+            if not chunk:
+                return 1
+            data += chunk
+            while len(data) >= 16:
+                size = Gio.DBusMessage.bytes_needed(data[:16])
+                if len(data) < size:
+                    break
+                message = Gio.DBusMessage.new_from_blob(data[:size], Gio.DBusCapabilityFlags.NONE)
+                data = data[size:]
+                if message.get_member() == 'NameLost' and message.get_sender() == 'org.freedesktop.DBus':
+                    print('ready', flush=True)  # the monitor gives up its own name once it is following
+                if message.get_interface() != PROMPTER:
+                    continue
+                if message.get_member() == 'PerformPrompt':
+                    latest = message.get_sender()
+                elif message.get_member() == 'Zorin11Check':
+                    token = message.get_body().unpack()[0]
+                    genuine = latest is not None and latest == keyring_owner(bus)
+                    print(token if re.fullmatch(r'[0-9a-f-]{36}', str(token)) else '-',
+                          'keyring' if genuine else 'other', flush=True)
+    finally:
+        monitor.terminate()
+
+
 def desktop_prompt_ready(wait=10):
     """True when the desktop extension answers GNOME's keyring prompt with the YubiKey."""
     from gi.repository import Gio, GLib
@@ -442,7 +515,11 @@ def desktop_prompt_ready(wait=10):
             reply = bus.call_sync('local.zorin11.Gnome', '/local/zorin11/Gnome', 'local.zorin11.Gnome', 'Call',
                                   GLib.Variant('(s)', (json.dumps({'op': 'yubikey-prompt'}),)),
                                   GLib.VariantType('(s)'), Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
-            return json.loads(reply) is True
+            if json.loads(reply) is True:
+                return True
+            if time.monotonic() > deadline:
+                return False
+            time.sleep(0.2)
         except GLib.Error as e:
             if 'Unknown operation' in (e.message or '') or time.monotonic() > deadline:
                 return False  # an older extension, or none: fall back to our own dialogs
@@ -568,6 +645,7 @@ def main(argv=None):
     answer.add_argument('--prompt', required=True, help="the prompt's description")
     answer.add_argument('--wait', type=float, default=600, help='seconds to wait for the key to be plugged in')
     answer.set_defaults(fn=password)
+    sub.add_parser('watch', help='for the desktop extension: say who asked for the keyring prompt').set_defaults(fn=watch)
     waiter = sub.add_parser('wait', help='hold a login app back until the YubiKey unlock is over')
     waiter.add_argument('--timeout', type=float, default=WAIT_FOR_UNLOCK)
     waiter.set_defaults(fn=wait)

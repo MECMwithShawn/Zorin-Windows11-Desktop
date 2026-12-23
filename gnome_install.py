@@ -3,6 +3,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,11 +16,44 @@ DEST=HOME/'.local/share/zorin11-hub'
 UUID='zorin11@zorin-os-fixes'
 EXTENSION=HOME/'.local/share/gnome-shell/extensions'/UUID
 FILES=HOME/'.config/zorin11-gnome/files-backup.json'
+AUTOSTART=HOME/'.config/autostart'
+# Startup Applications keeps the tick in its list as these lines of the entry.
+TICK=re.compile(rb'^(?:X-GNOME-Autostart-enabled|Hidden)=.*\n?',re.M)
+
+
+# Settings of another program that people adjust themselves: an edited one is theirs from then on.
+PERSONAL={HOME/'.config/wezterm/wezterm.lua'}
+# Written by adding our part to whatever the file holds, so nothing in them is lost.
+MERGED={HOME/'.config/gtk-3.0/gtk.css',HOME/'.config/zorin-mimeapps.list'}
+
+
+def edited_since(path,record):
+    """True when this installed file was changed by someone else since. A tick is a choice, not an edit."""
+    text=lambda data:TICK.sub(b'',data) if path.parent==AUTOSTART else data
+    return bool(record) and path.exists() and text(path.read_bytes())!=text(base64.b64decode(record['after']))
+
+
+def keep_ticks(files):
+    """Leave the boxes in Startup Applications as they are."""
+    for path in files:
+        if path.parent==AUTOSTART and path.exists():files[path]+=b''.join(TICK.findall(path.read_bytes()))
 
 
 def write_files(files):
     previous=json.loads(FILES.read_text()) if FILES.exists() else []
     records={r['path']:r for r in previous}
+    files=dict(files)
+    changed=[path for path in files if edited_since(path,records.get(str(path))) and path.read_bytes()!=files[path]]
+    for path in [p for p in changed if p in PERSONAL]:
+        print('Keeping your own version of',path);del files[path]
+    # Program files are copied by preview_runtime; this covers launchers, services and the like.
+    others=[p for p in changed if p in files and p not in MERGED and DEST not in p.parents and EXTENSION not in p.parents]
+    if others:
+        parent=HOME/'.local/state/zorin11-gnome/upgrades';parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        folder=Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-edited-'),dir=parent))
+        for path in others:
+            target=folder/path.relative_to(HOME);target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(path,target)
+        print('Copies of',len(others),'files you changed:',folder)
     for path,data in files.items():
         record=records.setdefault(str(path),{'path':str(path),'before':base64.b64encode(path.read_bytes()).decode() if path.exists() else None})
         record['after']=base64.b64encode(data).decode()
@@ -59,9 +93,7 @@ def chrome_snap_entry():
 
 
 def explorer_favorites(favorites):
-    replacements={'org.gnome.Nautilus.desktop':'zorin11-explorer.desktop',
-                  'org.gnome.SystemMonitor.desktop':'io.missioncenter.MissionCenter.desktop'}
-    return list(dict.fromkeys(replacements.get(item,item) for item in favorites))
+    return list(dict.fromkeys(gnome_setup.PINS.get(item,item) for item in favorites))
 
 
 def folder_defaults(content):
@@ -118,6 +150,10 @@ def runtime_sources():
                  'desktop_backup.py','lockscreen_install.py','motion_install.py','update_agent_install.py',
                  'heif_install.py','heif-requirements.txt','update_guard.py','update_guard_root.py','install_update_guard.py'):
         runtime[DEST/name] = ROOT/name
+    # Extras with their own setup are replaced only where they are in use; a link is the user's own.
+    extras = {HOME/'.local/bin/zorin11-startup-sync': ROOT/'startup-toggle/zorin11-startup-sync',
+              **{DEST/'yubikey'/p.name: p for p in (ROOT/'yubikey').glob('*.py')}}
+    runtime.update({target: source for target, source in extras.items() if target.is_file() and not target.is_symlink()})
     extension = {EXTENSION/p.relative_to(ROOT/'gnome-extension'): p
                  for p in (ROOT/'gnome-extension').rglob('*') if p.is_file() and p.name != 'gschemas.compiled'}
     for icon in ('start.svg','search.svg','taskview.svg'):
@@ -187,7 +223,7 @@ def prepare():
 
 def install(snipping_binary=None, upgrading=None):
     if upgrading is None:
-        upgrading = gnome_setup.BACKUP.exists()
+        upgrading = gnome_setup.completed()
     if snipping_binary is None:
         snipping_binary = prepare()
     import snipping_install
@@ -245,8 +281,8 @@ def install(snipping_binary=None, upgrading=None):
     # Zorin's desktop-specific defaults take precedence over generic defaults.
     mimeapps=HOME/'.config/zorin-mimeapps.list'
     files[mimeapps]=folder_defaults(mimeapps.read_text() if mimeapps.exists() else '')
-    files[HOME/'.config/autostart/zorin11-desktop.desktop']=desktop('Windows 11 Desktop','--background',str(DEST/'start.svg'))+b'X-GNOME-Autostart-Delay=5\n'
-    files[HOME/'.config/autostart/zorin11-guard.desktop']=(f'[Desktop Entry]\nType=Application\nName=Windows 11 Desktop check\nComment=Restore native shortcuts if the desktop extension did not load\n'
+    files[AUTOSTART/'zorin11-desktop.desktop']=desktop('Windows 11 Desktop','--background',str(DEST/'start.svg'))+b'X-GNOME-Autostart-Delay=5\n'
+    files[AUTOSTART/'zorin11-guard.desktop']=(f'[Desktop Entry]\nType=Application\nName=Windows 11 Desktop check\nComment=Restore native shortcuts if the desktop extension did not load\n'
         f'Exec=/usr/bin/python3 "{DEST / "desktop_guard.py"}"\nIcon=preferences-system\nTerminal=false\nNoDisplay=true\nOnlyShowIn=GNOME;\n').encode()
     if (HOME/'.local/bin/wezterm').exists():
         for name,ident,extra,icon in [('Terminal','terminal','','utilities-terminal'),('PowerShell','powershell',f' "{HOME / ".local/bin/pwsh"}" -NoLogo','zorin11-powershell')]:
@@ -273,10 +309,17 @@ def install(snipping_binary=None, upgrading=None):
                   for name,text in thumbnail_cache.units(DEST).items()})
     import file_index
     files.update({HOME/'.config/systemd/user'/name:text.encode() for name,text in file_index.units(DEST).items()})
+    units=['zorin11-update-agent.service','zorin11-session-cleanup.service','zorin11-thumbnail-cache.timer',
+           'zorin11-search-index.timer',lockscreen_install.UNIT+'.timer']
+    # Services switched off by hand stay off after an update; ones that are new start.
+    stopped={unit for unit in units if upgrading and (HOME/'.config/systemd/user'/unit).exists() and switched_off(unit)}
+    if upgrading:keep_ticks(files)
     write_files(files)
     motion_install.compile_schema()
     # Extensions switched off by hand stay off after an update.
     off=set(gnome_setup.bindings()[0].Settings.new('org.gnome.shell').get_strv('disabled-extensions')) if upgrading else set()
+    # With the main one the whole desktop is off, so the others aren't switched on either.
+    if UUID in off:off|={*gnome_setup.EXTENSIONS,gnome_setup.JELLY}
     motion_install.configure(enable=motion_install.UUID not in off)
     lockscreen_install.compile_schema()
     lockscreen_install.configure(enable=lockscreen_install.UUID not in off)
@@ -284,20 +327,17 @@ def install(snipping_binary=None, upgrading=None):
     snipping_install.shortcut()
     snipping_install.record_shortcut()
     subprocess.run(['systemctl','--user','daemon-reload'],check=True)
-    subprocess.run(['systemctl','--user','enable','--now','zorin11-update-agent.service'],check=True)
-    subprocess.run(['systemctl','--user','enable','--now','zorin11-session-cleanup.service'],check=True)
+    for unit in units:
+        if unit in stopped:print('Left off, as you had it:',unit)
+        else:subprocess.run(['systemctl','--user','enable','--now',unit],check=True)
     # A running Python daemon keeps its old preset catalog after files are upgraded.
     subprocess.run(['systemctl','--user','try-restart','zorin11-audio-effects.service'],check=True)
-    subprocess.run(['systemctl','--user','enable','--now','zorin11-thumbnail-cache.timer'],check=True)
-    subprocess.run(['systemctl','--user','enable','--now','zorin11-search-index.timer'],check=True)
-    subprocess.run(['systemctl','--user','enable','--now',lockscreen_install.UNIT+'.timer'],check=True)
     subprocess.run(['glib-compile-schemas',str(EXTENSION/'schemas')],check=True)
     subprocess.run(['glib-compile-schemas',str(HOME/'.local/share/gnome-shell/extensions'/desktop_menu_install.UUID/'schemas')],check=True)
     subprocess.run(['update-desktop-database',str(apps)],check=True)
     Gio,GLib=gnome_setup.bindings()
     shell=Gio.Settings.new('org.gnome.shell')
-    extras=[u for u in ('zorin11-glass@zorin-os-fixes','zorin11-audio@zorin-os-fixes','zorin-window-move-effect@zorinos.com') if u not in off]
-    wanted=[*extras,UUID]
+    wanted=[u for u in ('zorin11-glass@zorin-os-fixes','zorin11-audio@zorin-os-fixes',gnome_setup.JELLY,UUID) if u not in off]
     favorites=shell.get_strv('favorite-apps')
     changes={'org.gnome.shell':{'enabled-extensions':list(dict.fromkeys(shell.get_strv('enabled-extensions')+wanted)),
                              'favorite-apps':favorites if upgrading else explorer_favorites(favorites),
@@ -305,7 +345,7 @@ def install(snipping_binary=None, upgrading=None):
              'org.gnome.mutter':{'dynamic-workspaces':False},
              # Mutter handles this directly for native Wayland and XWayland windows.
              'org.gnome.desktop.wm.keybindings':{'always-on-top':['<Super><Control>t']}}
-    always={'enabled-extensions','favorite-apps','disabled-extensions'}
+    always={'enabled-extensions','disabled-extensions'} if wanted else set()
     records=gnome_setup.plan(changes)
     kept=gnome_setup.keep_choices(records)
     gnome_setup.install([r for r in records if r['key'] in always or r in kept])
@@ -315,21 +355,77 @@ def install(snipping_binary=None, upgrading=None):
         print('Desktop menu installed; it will activate at the next sign-in.')
     # Journal shortcut recovery now, but let the extension take ownership only
     # when it loads. Existing shortcuts keep working before the first logout.
-    bindings={'org.gnome.shell.keybindings':{'toggle-application-view':[], 'focus-active-notification':[]},
+    bindings={'org.gnome.shell.keybindings':{'toggle-application-view':[], 'focus-active-notification':[], 'toggle-quick-settings':[]},
               'org.gnome.desktop.wm.keybindings':{'switch-applications':[], 'switch-applications-backward':[],
                                                  'switch-windows':[], 'switch-windows-backward':[]}}
+    spec=Gio.SettingsSchemaSource.get_default().lookup(gnome_setup.TASKBAR,True)
+    if spec and spec.has_key('intellihide-key-toggle'):bindings[gnome_setup.TASKBAR]={'intellihide-key-toggle':[]}
     previous=json.loads(gnome_setup.BACKUP.read_text())
     gnome_setup.save(gnome_setup.merge_original(gnome_setup.plan(bindings),previous))
+    old_schedule_notice()
+    if UUID in off:
+        print('Left off, as you had it: the Windows 11 desktop. Turn it on in Extensions to use it again.')
+        return False
     # GNOME 46 discovers new extension directories at login. Never restart a
     # Wayland session or use unsafe eval to force-load code into the live shell.
     try:
         from gnome_bridge import call
-        call('snapshot')
+        call('snap-suggestions-ready')
     except Exception:
         print('Installed. Sign out and sign back in to load the new GNOME extension.')
         return False
     subprocess.Popen(['/usr/bin/python3',str(DEST/'app.py'),'--background'],env=dict(os.environ,GDK_BACKEND='x11'),start_new_session=True)
     return True
+
+
+def switched_off(unit):
+    state=subprocess.run(['systemctl','--user','is-enabled',unit],capture_output=True,text=True).stdout.strip()
+    return state in ('disabled','masked','masked-runtime')
+
+
+def old_schedule_notice():
+    """The scheduled-update helper runs as root, so only the user can replace it."""
+    from update_agent.system import HELPER
+    try:
+        if HELPER.read_bytes()==(ROOT/'update_agent/system.py').read_bytes():return False
+    except OSError:return False
+    print('Scheduled updates still use the previous version of their helper. '
+          'Open Settings > Software Update and save your schedule again to update it.')
+    return True
+
+
+def wait_until_off(limit=30):
+    """Let GNOME finish switching our extensions off.
+
+    It does that one by one, in the background, and starts the others again after each. Ours would
+    then blank Alt+Tab and change other settings again that undo has just put back."""
+    Gio,GLib=gnome_setup.bindings()
+    bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+    call=lambda *args:bus.call_sync(*args,None,Gio.DBusCallFlags.NONE,3000,None).unpack()[0]
+    end=time.monotonic()+limit
+    while time.monotonic()<end:
+        try:
+            if not call('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','NameHasOwner',GLib.Variant('(s)',('org.gnome.Shell',))):return
+            states=[call('org.gnome.Shell','/org/gnome/Shell','org.gnome.Shell.Extensions','GetExtensionInfo',GLib.Variant('(s)',(uuid,))).get('state')
+                    for uuid in gnome_setup.EXTENSIONS]
+            if not {1,7,8}.intersection(states):return  # On, being switched off, being switched on.
+        except GLib.Error:pass  # Too busy to answer.
+        time.sleep(.2)
+
+
+def let_shell_clean_up(seconds=12):
+    """Wait until GNOME Shell has thrown away what our extensions left behind.
+
+    It does that about 10 seconds after they stop. A setting changed in that very moment can lock
+    the Shell up for good: its main thread and dconf's thread then wait for each other."""
+    Gio,GLib=gnome_setup.bindings()
+    try:
+        bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+        running=bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','NameHasOwner',GLib.Variant('(s)',('org.gnome.Shell',)),None,Gio.DBusCallFlags.NONE,3000,None).unpack()[0]
+    except GLib.Error:return
+    if running:
+        print('Giving GNOME a few seconds to clean up...',flush=True)
+        time.sleep(seconds)
 
 
 def restore():
@@ -348,6 +444,8 @@ def restore():
     subprocess.run(['systemctl','--user','disable','--now','zorin11-search-index.timer'],capture_output=True)
     subprocess.run(['systemctl','--user','stop','zorin11-search-index.service','zorin11-search-cloud.service'],capture_output=True)
     for leftover in (Path(os.environ.get('XDG_CACHE_HOME',str(HOME/'.cache')))/'zorin11-hub').glob('search-index-v1*'):leftover.unlink()
+    # Prepared pictures of the user's photos and documents; only this theme uses them.
+    shutil.rmtree(Path(os.environ.get('XDG_CACHE_HOME',str(HOME/'.cache')))/'zorin11-hub/thumbnails-v1',ignore_errors=True)
     subprocess.run(['systemctl','--user','disable','--now',lockscreen_install.UNIT+'.timer'],capture_output=True)
     subprocess.run(['systemctl','--user','stop',lockscreen_install.UNIT+'.service'],capture_output=True)
     subprocess.run(['gnome-extensions','disable',lockscreen_install.UUID],capture_output=True)
@@ -356,6 +454,8 @@ def restore():
     subprocess.run(['gnome-extensions','disable','zorin11-glass@zorin-os-fixes'],capture_output=True)
     subprocess.run(['gnome-extensions','disable',desktop_menu_install.UUID],capture_output=True)
     subprocess.run(['gnome-extensions','disable',UUID],capture_output=True)
+    wait_until_off()
+    let_shell_clean_up()
     if DEST.joinpath('app.py').exists():
         # Ask only an existing instance to quit, without starting a new UI.
         Gio,GLib=gnome_setup.bindings()
@@ -383,7 +483,7 @@ def restore():
         for record in json.loads(FILES.read_text()):
             path=Path(record['path'])
             try:
-                if not path.exists() or path.read_bytes()!=base64.b64decode(record['after']):
+                if not path.exists() or edited_since(path,record):
                     print('Preserving later file change:',path);continue
                 if record['before'] is None:path.unlink()
                 else:path.write_bytes(base64.b64decode(record['before']))

@@ -1,6 +1,9 @@
+import contextlib
+import ctypes
 import errno
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import threading
 import unittest
@@ -51,6 +54,7 @@ class TransferTests(unittest.TestCase):
         def checkpoint():
             if job.done_bytes>=1024*1024:job.cancel()
             original()
+        job.rename_item=lambda *_:False  # As between two drives, where a move has to copy.
         job.checkpoint=checkpoint;job.run()
         self.assertEqual(job.state,'cancelled');self.assertTrue(path.exists())
         self.assertEqual(list(self.dest.iterdir()),[]);self.assertEqual(job.done_bytes,0)
@@ -68,6 +72,59 @@ class TransferTests(unittest.TestCase):
         self.assertTrue((self.dest/'a').is_dir());self.assertEqual((self.dest/'a - Copy').read_text(),'new')
         job=ft.Transfer([self.source/'a'],self.source,True);job.run()
         self.assertEqual(job.skipped,1);self.assertTrue((self.source/'a').exists())
+
+    def test_folders_without_atomic_rename_still_take_files(self):
+        # Network folders and some drives answer EINVAL to renameat2's no-replace flag.
+        class Libc:
+            def renameat2(self,*_):ctypes.set_errno(errno.EINVAL);return -1
+        for links in (True,False):
+            for cut in (False,True):
+                with self.subTest(links=links,cut=cut):
+                    for folder in (self.source,self.dest):shutil.rmtree(folder);folder.mkdir()
+                    (self.source/'a').write_text('new');(self.source/'d').mkdir();(self.source/'d/b').write_text('inner')
+                    (self.source/'l').symlink_to('a');(self.source/'c').write_text('new');(self.dest/'c').write_text('old')
+                    refused=patch.object(ft.os,'link',side_effect=PermissionError(errno.EPERM,'no links'))
+                    with patch.object(ft.ctypes,'CDLL',return_value=Libc()),(contextlib.nullcontext() if links else refused):
+                        job,_=self.job(['a','d','l','c'],cut)
+                    self.assertEqual((job.state,job.skipped),('completed',0))
+                    self.assertEqual((self.dest/'a').read_text()+(self.dest/'d/b').read_text(),'newinner')
+                    self.assertEqual(((self.dest/'c').read_text(),(self.dest/'c - Copy').read_text(),os.readlink(self.dest/'l')),('old','new','a'))
+                    self.assertEqual((self.source/'a').exists(),not cut)
+
+    def test_folders_move_where_a_name_is_never_taken_over(self):
+        # Some servers refuse a rename even over the empty folder that was just made for it.
+        (self.source/'d/e').mkdir(parents=True);(self.source/'d/e/f').write_text('deep');inode=(self.source/'d/e/f').stat().st_ino
+        (self.dest/'taken').mkdir();(self.source/'taken').mkdir();(self.source/'taken/a').write_text('new');rename=os.rename
+        def refuse(source,target,**options):
+            if os.path.lexists(target):raise FileExistsError(errno.EEXIST,'File exists',str(target))
+            rename(source,target,**options)
+        with patch.object(ft,'publish_new',ft.publish_plain),patch.object(ft.os,'rename',refuse):job,_=self.job(['d','taken'],True)
+        self.assertEqual((job.state,job.skipped,job.done_items),('completed',0,job.total_items))
+        self.assertEqual((self.dest/'d/e/f').stat().st_ino,inode);self.assertEqual((self.dest/'taken - Copy/a').read_text(),'new')
+        self.assertFalse(list(self.source.iterdir()));self.assertFalse(list((self.dest/'taken').iterdir()))
+
+    def test_a_name_that_is_taken_but_not_shown_is_asked_about_once(self):
+        (self.source/'d').mkdir();(self.source/'d/a').write_text('inner');(self.source/'a').write_text('new');questions=[]
+        taken=FileExistsError(errno.EEXIST,'File exists')
+        def decide(data):questions.append(data['state']);return 'skip'
+        with patch.object(ft,'publish_new',side_effect=taken),patch.object(ft.Path,'mkdir',side_effect=taken):
+            job,_=self.job(['a','d'],True,decide)
+        self.assertEqual((job.state,job.skipped,questions),('completed',2,['error','error']))
+        self.assertEqual((self.source/'a').read_text()+(self.source/'d/a').read_text(),'newinner')
+
+    def test_links_move_after_their_target_did(self):
+        (self.source/'a').write_text('x');(self.source/'l').symlink_to('a');(self.dest/'l').write_text('old')
+        job,_=self.job(['a','l'],True)
+        self.assertEqual((job.state,job.skipped),('completed',0));self.assertFalse(list(self.source.iterdir()))
+        self.assertEqual((os.readlink(self.dest/'l - Copy'),(self.dest/'l').read_text()),('a','old'))
+
+    def test_moving_within_a_drive_renames(self):
+        (self.source/'d/e').mkdir(parents=True);(self.source/'d/e/f').write_text('deep');(self.source/'a').write_text('new')
+        (self.dest/'a').write_text('old');inode=(self.source/'d/e/f').stat().st_ino,(self.source/'a').stat().st_ino
+        with patch.object(ft.Transfer,'_copy_file',side_effect=AssertionError('copied')):job,_=self.job(['d','a'],True,lambda _:'replace')
+        self.assertEqual((job.state,job.done_items,job.done_bytes),('completed',job.total_items,job.total_bytes))
+        self.assertEqual(inode,((self.dest/'d/e/f').stat().st_ino,(self.dest/'a').stat().st_ino))
+        self.assertFalse(list(self.source.iterdir()))
 
     def test_atomic_publication_rechecks_a_late_collision(self):
         (self.source/'a').write_text('new');original=ft.publish_new;first=[True]
@@ -119,6 +176,7 @@ class TransferTests(unittest.TestCase):
 
     def test_source_changes_and_metadata_failure_do_not_publish_partial_content(self):
         source=self.source/'a';source.write_text('original');copystat=ft.shutil.copystat
+        refused=patch.object(ft.Transfer,'rename_item',return_value=False);refused.start();self.addCleanup(refused.stop)  # A move that has to copy.
         def changed(src,dst,**kwargs):
             source.write_text('changed while copying');return copystat(src,dst,**kwargs)
         with patch.object(ft.shutil,'copystat',side_effect=changed):job,_=self.job(['a'],True,lambda _:'skip')

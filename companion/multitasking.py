@@ -91,7 +91,8 @@ class Multitasking:
             window=self.window;self.window=None;window.destroy()
         if restore and self.origin:
             w=self.windows.get(self.origin)
-            if w:self.windows.activate(w)
+            # Minimized or moved to another desktop meanwhile: leave it, and the user, where they are.
+            if w and self.windows.in_view(w):self.windows.activate(w)
 
     def shell(self,title,width,height,area,position=None):
         self.close(False)
@@ -238,7 +239,8 @@ class Multitasking:
         return win
 
     def show_hover_snap(self, xid, anchor):
-        from gnome_bridge import call
+        from gnome_bridge import call, to_gtk
+        anchor = to_gtk(anchor)
         self.windows.screen.force_update()
         focused = self.windows.screen.get_active_window()
         if not focused or focused.get_xid() != xid or focused.is_fullscreen():
@@ -266,7 +268,7 @@ class Multitasking:
             if self.window is not win or keyboard:
                 return GLib.SOURCE_REMOVE
             try:
-                x, y = call('pointer')
+                x, y = to_gtk(call('pointer'))
             except GLib.Error:
                 self.close(win.is_active())
                 return GLib.SOURCE_REMOVE
@@ -381,7 +383,7 @@ class Multitasking:
             content.pack_start(caption,False,False,0)
             child=Gtk.FlowBoxChild();child.search_text=(title+' '+status).casefold();child.xid=w.get_xid()
             child.preview_image=image
-            child.preview_title=text
+            child.preview_title=text;child.status=status
             if not view and child.xid in self.preview_cache:
                 from card_previews import set_preview
                 set_preview(child,self.preview_cache[child.xid])
@@ -400,7 +402,10 @@ class Multitasking:
     def show_tasks(self):
         if self.window and self.window.get_title()=='Task view':self.close();return
         from taskview import TaskView
-        self.task_view=TaskView(self)
+        try:self.task_view=TaskView(self)
+        except Exception:
+            # Do not leave half a Task View behind. The next press would only close it.
+            self.close(False);raise
 
     def desktop_command(self,action):
         if self.desktops.busy:return

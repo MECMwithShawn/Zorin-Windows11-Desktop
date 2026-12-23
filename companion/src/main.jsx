@@ -127,7 +127,10 @@ function App(){
  const categoryFor=app=>{const kinds=app.categories||[];return [['Accessibility','Accessibility'],['Graphics','Creativity'],['Development','Developer Tools'],['AudioVideo','Entertainment'],['Game','Games'],['Office','Productivity'],['Network','Internet'],['Education','Education'],['Settings','System Tools'],['System','System Tools'],['Utility','Utilities']].find(([key])=>kinds.includes(key))?.[1]||'Other';};
  const categories=[...new Set(apps.map(categoryFor))].sort().map(name=>({name,apps:apps.filter(a=>categoryFor(a)===name)}));
  const visibleApps=page==='category'?apps.filter(a=>categoryFor(a)===category):page==='recent'?data.recent.map(id=>byId[id]).filter(Boolean):apps;
- const matches=visibleApps.filter(a=>(a.name+' '+a.description).toLowerCase().includes(query.trim().toLowerCase()));
+ const wanted=query.toLowerCase().split(/\s+/).filter(Boolean);
+ const found=a=>{const text=(a.name+' '+a.description).toLowerCase(),terms=(a.terms||'').split(' ');
+  return text.includes(query.trim().toLowerCase())||wanted.every(w=>text.includes(w)||terms.some(t=>t.startsWith(w)));};
+ const matches=visibleApps.filter(found);
  const pin=(app,value)=>{send('pin',{id:app.id,value});setContext(null);};
  const open=item=>{if(item.kind==='start-folder'){setStartFolder(item.id);setFolderName(item.name);}else send(item.kind==='document'?'recent-open':item.kind==='path'?'open-path':'launch',item.kind==='path'?{path:item.path}:{id:item.id});setContext(null);};
  const menu=(e,item,group,folder)=>{e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();setContext({x:Math.max(6,Math.min(e.clientX||rect.left,innerWidth-242)),y:Math.max(6,Math.min(e.clientY||rect.bottom,innerHeight-260)),item,group,folder});};
@@ -437,4 +440,14 @@ function App(){
   {contextNode}{toastNode}
  </main>;
 }
-createRoot(document.getElementById('root')).render(<App/>);
+// These windows have no title bar of their own, so a failed page must still offer a way out.
+class Recover extends React.Component{
+ state={failed:false};
+ static getDerivedStateFromError(){return {failed:true};}
+ componentDidCatch(error){console.error(error);}
+ render(){
+  if(!this.state.failed)return this.props.children;
+  return <main className="page-failed" role="alert"><p>This window ran into a problem.</p><button onClick={()=>location.reload()}>Try again</button> <button onClick={()=>send('close')}>Close</button></main>;
+ }
+}
+createRoot(document.getElementById('root')).render(<Recover><App/></Recover>);

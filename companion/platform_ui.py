@@ -69,7 +69,11 @@ def desktop_status():
     except Exception:
         pass
     try:
-        result['bluetooth'] = 'Powered: yes' in run(['bluetoothctl', 'show'])
+        from hardware_controls import connection
+        # bluetoothctl never starts the service. It only waits for it, up to our time limit.
+        with connection() as bus:
+            running = bus.name_has_owner('org.bluez')
+        result['bluetooth'] = running and 'Powered: yes' in run(['bluetoothctl', 'show'])
     except Exception:
         pass
     return result

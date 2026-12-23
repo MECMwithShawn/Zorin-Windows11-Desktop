@@ -1,6 +1,6 @@
 import unittest,tempfile,json
 from pathlib import Path
-from window_layouts import encode,decode
+from window_layouts import encode,decode,repair
 from saved_groups import Recipes,validate
 
 OUTPUTS=[dict(index=0,model='Laptop',manufacturer='A',primary=True,area=[400,900,1600,1000]),dict(index=1,model='Dell',manufacturer='B',primary=False,area=[0,0,2400,900])]
@@ -17,6 +17,22 @@ class LayoutTests(unittest.TestCase):
         laptop=OUTPUTS[0]
         r=dict(member(),monitor=laptop,rect=[-.4,-.02,2,1.7])
         self.assertEqual(decode(r,OUTPUTS),tuple(laptop['area']))
+
+    def test_layouts_from_older_versions_at_200_percent(self):
+        def output(index,area,**extra):return dict(index=index,model='4K',manufacturer='A',primary=index==0,area=area,**extra)
+        areas=[[0,0,1920,1032],[1920,0,1920,1080]];old=[output(i,a) for i,a in enumerate(areas)]
+        now=[output(i,a,scale=2) for i,a in enumerate(areas)]
+        def saved(rects,outputs):return [dict(state='normal',**encode(r,outputs)) for r in rects]
+        # Both halves of the first display and the left half of the second, in screen pixels.
+        layout=saved([(0,0,1920,2064),(1920,0,1920,2064),(3840,0,1920,2160)],old)
+        self.assertEqual([decode(r,now) for r in repair(layout,now)],[(0,0,960,1032),(960,0,960,1032),(1920,0,960,1080)])
+        self.assertIs(repair(layout,old),layout)  # Nothing changes at 100%.
+        halves=saved([(0,0,960,1032),(960,0,960,1032)],now)
+        self.assertIs(repair(halves,now),halves)  # Saved by this version.
+        full_hd=saved([(0,0,960,1032),(960,0,960,1032)],old)
+        self.assertIs(repair(full_hd,now),full_hd)  # Saved at 100% on a display of the same size.
+        other=saved([(0,0,3840,2064)],[output(0,[0,0,3840,2064])])
+        self.assertIs(repair(other,now),other)  # Saved at 100% on this display.
 
     def test_missing_display_fits_to_remaining_display(self):
         rect=decode(member(),OUTPUTS[:1]);x,y,w,h=rect;a,b,c,d=OUTPUTS[0]['area']

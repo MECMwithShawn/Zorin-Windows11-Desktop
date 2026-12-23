@@ -3,6 +3,7 @@ import datetime
 from collections import deque
 import fnmatch
 import json
+import locale
 import tempfile
 import threading
 import os
@@ -28,6 +29,12 @@ def place_paths():
               GLib.UserDirectory.DIRECTORY_MUSIC, GLib.UserDirectory.DIRECTORY_VIDEOS]
     return [dict(name=name, path=GLib.get_user_special_dir(kind) or str(HOME/name), symbol=symbol)
             for (name, symbol), kind in zip(PLACES, values)]
+
+
+def known_folders(*names):
+    """These folders by their English names, wherever they are and whatever they are called."""
+    found = {p['name']: Path(p['path']) for p in place_paths()}
+    return [found[name] for name in names]
 
 
 ONEDRIVE_BUS = ('io.github.mecmwithshawn.AxentraOneDrive', '/io/github/mecmwithshawn/AxentraOneDrive',
@@ -77,7 +84,16 @@ def cloud_places():
     return value
 
 
-def entry(path):
+def clock_format():
+    """12-hour in US English. Many languages have no AM and PM, so elsewhere the desktop's clock decides."""
+    if not locale.setlocale(locale.LC_TIME).startswith(('en_US', 'C', 'POSIX')):
+        clock = Gio.Settings.new('org.gnome.desktop.interface').get_string('clock-format')
+        if clock == '24h' or not time.strftime('%p'):
+            return '%H:%M'
+    return '%I:%M %p'
+
+
+def entry(path, clock=None):
     p = Path(path)
     folder = p.is_dir()
     try:
@@ -87,7 +103,7 @@ def entry(path):
         size, modified = 0, 0
     return {'path': str(p), 'name': p.name or str(p), 'folder': folder,
             'size': size if not folder else None, 'modified': modified,
-            'date': datetime.datetime.fromtimestamp(modified).strftime('%m/%d/%Y %I:%M %p') if modified else '',
+            'date': datetime.datetime.fromtimestamp(modified).strftime('%m/%d/%Y '+(clock or clock_format())) if modified else '',
             'type': 'File folder' if folder else (p.suffix[1:].upper()+' file' if p.suffix else 'File'),
             'symbol': 'folder' if folder else 'image' if p.suffix.lower() in ('.png','.jpg','.jpeg','.webp','.gif','.svg') else 'document'}
 
@@ -204,9 +220,10 @@ def listing(location, hidden=False):
     folder = Path(location).expanduser().absolute()
     if not folder.is_dir():
         raise ValueError('This folder is unavailable.')
+    clock = clock_format()
     # Listing is executed on a worker. No UI-thread filesystem traversal.
     with os.scandir(folder) as iterator:
-        entries = [entry(item.path) for item in iterator if hidden or not item.name.startswith('.')]
+        entries = [entry(item.path, clock) for item in iterator if hidden or not item.name.startswith('.')]
     cloud = next((c for c in clouds if Path(c['path']) == folder), None)
     title = cloud['name'] if cloud else 'Home folder' if folder==HOME else folder.name or 'Local Disk (C:)'
     return {'path': str(folder), 'title': title,
@@ -237,6 +254,7 @@ def search(location, query, hidden=False, cancelled=lambda: False, *, max_entrie
     if not query:
         raise ValueError('Type something to search for.')
     matches, deadline, count, limited = name_matcher(query), time.monotonic() + seconds, 0, False
+    clock = clock_format()
     found, queue = [], deque([folder])
     while queue and not limited:
         if cancelled():
@@ -262,7 +280,7 @@ def search(location, query, hidden=False, cancelled=lambda: False, *, max_entrie
                     except OSError:
                         continue
                     if matches(item.name):
-                        result = entry(item.path)
+                        result = entry(item.path, clock)
                         result['within'] = str(directory)
                         found.append(result)
                     if is_folder:

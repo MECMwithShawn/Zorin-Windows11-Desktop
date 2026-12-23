@@ -79,7 +79,7 @@ export function SearchWindow({data,toast}){
  const waiting=!response||response.searching;
  const status=response?.error?'Search is unavailable: '+response.error:waiting&&!items.length?'Searching…':
   !items.length?(text?'Nothing found. Try fewer words or another file type.':'No recent files yet.'):
-  response.partial?'No file has every word. These match most of them.':text?`${items.length}${files.length===SHOWN||response.limited?'+':''} ${items.length===1?'result':'results'}`:'';
+  response?.partial?'No file has every word. These match most of them.':text?`${items.length}${files.length===SHOWN||response?.limited?'+':''} ${items.length===1?'result':'results'}`:'';
  return <main className="start-shell search-window" onKeyDown={keys} data-searching={!!waiting} data-query={response?.query} data-milliseconds={response?.milliseconds}>
   <header className="search-top">
    <div className="search-box search-window-box"><Glyph name="search" size={18}/>

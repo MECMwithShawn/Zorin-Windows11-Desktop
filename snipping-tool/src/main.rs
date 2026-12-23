@@ -886,13 +886,7 @@ impl Ui {
     }
     fn save(&self) -> bool {
         if self.clip.borrow().is_some() {
-            let result = self.save_recording();
-            if result {
-                if let Some(c) = self.clip.borrow_mut().as_mut() {
-                    c.saved = true;
-                }
-            }
-            return result;
+            return self.save_recording();
         }
         let image = match self.doc.borrow().as_ref().map(|d| d.render()) {
             Some(Ok(p)) => p,
@@ -1074,7 +1068,7 @@ impl Ui {
             }
             let u = self.clone();
             if let Err(e) = capture::portal(move |r| match r {
-                Ok(p) => u.capture_ready(p),
+                Ok((p, made)) => u.capture_ready(p, made),
                 Err(e) => {
                     u.capturing.set(false);
                     u.window.show();
@@ -1108,7 +1102,7 @@ impl Ui {
             }
         };
         if mode == Mode::Fullscreen {
-            self.capture_ready(image)
+            self.capture_ready(image, None)
         } else {
             self.overlay(image, mode)
         }
@@ -1116,6 +1110,8 @@ impl Ui {
     fn overlay(self: &Rc<Self>, image: Pixbuf, mode: Mode) {
         let windows = capture::windows();
         let overlay = gtk::Window::new(gtk::WindowType::Toplevel);
+        // Closing this window also reports a cancelled capture, which a finished one isn't.
+        let finished = Rc::new(Cell::new(false));
         overlay.set_title("Snipping selection");
         overlay.set_decorated(false);
         overlay.set_keep_above(true);
@@ -1240,6 +1236,7 @@ impl Ui {
         let o = overlay.clone();
         let u = self.clone();
         let selection_image = image.clone();
+        let done = finished.clone();
         area.connect_button_release_event(move |_, e| {
             let image = &selection_image;
             if e.button() != 1 {
@@ -1273,6 +1270,7 @@ impl Ui {
                 };
                 let (x, y, cw, ch) = document::bounds(a, b, w, h);
                 if cw >= 2 && ch >= 2 {
+                    done.set(true);
                     if u.record_mode.is_active() {
                         o.close();
                         u.record_area(capture::Rect { x, y, w: cw, h: ch });
@@ -1303,8 +1301,9 @@ impl Ui {
                     };
                     o.close();
                     match result {
-                        Ok(p) => u.capture_ready(p),
+                        Ok(p) => u.capture_ready(p, None),
                         Err(e) => {
+                            u.capturing.set(false);
                             u.window.show();
                             u.status.set_text(&e)
                         }
@@ -1318,6 +1317,7 @@ impl Ui {
         let keyboard_points = points.clone();
         let keyboard_area = area.clone();
         let keyboard_image = image.clone();
+        let done = finished.clone();
         overlay.connect_key_press_event(move |_, e| {
             let direction = match e.keyval() {
                 gdk::keys::constants::Left => Some((-1., 0.)),
@@ -1352,11 +1352,16 @@ impl Ui {
                 if let Some((a, b)) = pts.first().zip(pts.last()) {
                     let (x, y, cw, ch) = document::bounds(*a, *b, w, h);
                     if cw >= 2 && ch >= 2 {
+                        done.set(true);
                         o.close();
                         if u.record_mode.is_active() {
                             u.record_area(capture::Rect { x, y, w: cw, h: ch });
                         } else if let Some(p) = keyboard_image.new_subpixbuf(x, y, cw, ch).copy() {
-                            u.capture_ready(p);
+                            u.capture_ready(p, None);
+                        } else {
+                            u.capturing.set(false);
+                            u.window.show();
+                            u.status.set_text("Could not capture selection");
                         }
                     }
                 }
@@ -1374,6 +1379,9 @@ impl Ui {
         });
         let u = self.clone();
         overlay.connect_delete_event(move |_, _| {
+            if finished.get() {
+                return glib::Propagation::Proceed;
+            }
             u.capturing.set(false);
             u.window.show();
             u.window.present();

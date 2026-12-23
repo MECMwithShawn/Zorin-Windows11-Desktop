@@ -37,9 +37,10 @@ if is_gnome():
     TOOLS['ax-center'] = ['/usr/bin/python3', str(Path(__file__).with_name('ax_center.py'))]
     for key,panel in {'display':'display','sound':'sound','network':'network','bluetooth':'bluetooth',
         'printers':'printers','mouse':'mouse','keyboard':'keyboard','background':'background',
-        'notifications':'notifications','power':'power','defaults':'default-apps','accounts':'user-accounts',
-        'time':'datetime','accessibility':'universal-access','lock':'privacy','advanced':'','about':'info-overview'}.items():
-        TOOLS[key]=['gnome-control-center']+([panel] if panel else [])
+        'notifications':'notifications','power':'power','defaults':'applications','accounts':'system users',
+        'time':'system datetime','accessibility':'universal-access','lock':'privacy','advanced':'','about':'system about'}.items():
+        # Some pages sit inside another one and need both names. An unknown name opens the last page used.
+        TOOLS[key]=['gnome-control-center',*panel.split()]
     TOOLS.update(appearance=['zorin-appearance'], panel=['gnome-extensions','prefs','zorin-taskbar@zorinos.com'],
                  startup=['gnome-session-properties'],screenshot=['gnome-screenshot','-i'])
 
@@ -102,6 +103,14 @@ def run(args):
     return subprocess.check_output(args,text=True,timeout=4,stderr=subprocess.PIPE).strip()
 
 
+def change(args):
+    """run() for a change somebody asked for. The error reaches the page, so never show the command itself."""
+    try:run(args)
+    except subprocess.SubprocessError as error:
+        print(error,(error.stderr or '').strip(),file=sys.stderr,flush=True)
+        raise RuntimeError('The system did not accept this change. Check the device and try again.') from error
+
+
 def properties(channel):
     if is_gnome():
         if channel=='xfce4-power-manager':
@@ -138,6 +147,7 @@ def set_property(channel,key,value):
 def bluetooth_objects():
     bus=dbus.SystemBus(private=True)
     try:
+        if not hardware_controls.bluez_available(bus):return {}
         manager=dbus.Interface(bus.get_object('org.bluez','/'),'org.freedesktop.DBus.ObjectManager')
         return manager.GetManagedObjects(timeout=3)
     except dbus.DBusException:return {}
@@ -193,11 +203,12 @@ def snapshot():
             if target==channel:result[name]=bool(props.get(key,False))
     power=properties('xfce4-power-manager')
     result['screenTimeout']=int(power.get('/xfce4-power-manager/blank-on-ac',0))
-    result['batteryTimeout']=int(power.get('/xfce4-power-manager/blank-on-battery',0))
+    # GNOME has one timeout for both, so there is no separate battery value to offer.
+    result['batteryTimeout']=None if is_gnome() else int(power.get('/xfce4-power-manager/blank-on-battery',0))
     result['batteries']=[]
     result.update(hardware_controls.power_snapshot())
     result.update(hardware_controls.airplane_snapshot())
-    for battery in Path('/sys/class/power_supply').glob('*'):
+    for battery in hardware_controls.power_supplies():
         try:
             if (battery/'type').read_text().strip()=='Battery':
                 result['batteries'].append({'percent':int((battery/'capacity').read_text()),'status':(battery/'status').read_text().strip()})
@@ -245,23 +256,23 @@ def apply(name,value):
         set_property('xfce4-power-manager',key,dbus.UInt32(value))
     elif name=='volume':
         if type(value) is not int or not 0<=value<=100:raise ValueError('Volume must be between 0 and 100.')
-        run(['pactl','set-sink-volume','@DEFAULT_SINK@',str(value)+'%'])
+        change(['pactl','set-sink-volume','@DEFAULT_SINK@',str(value)+'%'])
     elif name=='muted':
         if type(value) is not bool:raise ValueError('This control needs an on/off value.')
-        run(['pactl','set-sink-mute','@DEFAULT_SINK@','1' if value else '0'])
+        change(['pactl','set-sink-mute','@DEFAULT_SINK@','1' if value else '0'])
     elif name=='output':
         if value not in [s['id'] for s in sound_outputs()]:raise ValueError('That sound device is no longer available.')
         previous=run(['pactl','get-default-sink'])
         sinks=json.loads(run(['pactl','--format=json','list','sinks']))
         previous_index=next((s['index'] for s in sinks if s['name']==previous),None)
         streams=json.loads(run(['pactl','--format=json','list','sink-inputs']))
-        run(['pactl','set-default-sink',value])
+        change(['pactl','set-default-sink',value])
         for stream in streams:
             if previous_index is not None and stream['sink']==previous_index and not audio_effects.owned_stream(stream):
-                run(['pactl','move-sink-input',str(stream['index']),value])
+                change(['pactl','move-sink-input',str(stream['index']),value])
     elif name=='wifi':
         if type(value) is not bool:raise ValueError('This control needs an on/off value.')
-        run(['nmcli','radio','wifi','on' if value else 'off'])
+        change(['nmcli','radio','wifi','on' if value else 'off'])
     elif name=='bluetooth':
         if type(value) is not bool:raise ValueError('This control needs an on/off value.')
         adapters=[path for path,v in bluetooth_objects().items() if 'org.bluez.Adapter1' in v]

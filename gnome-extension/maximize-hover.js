@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const APP_KINDS = new Map([
@@ -19,6 +20,9 @@ const BUTTONS = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2
     | Clutter.ModifierType.BUTTON3_MASK;
 const contains = (rect, x, y) =>
     x >= rect[0] && y >= rect[1] && x < rect[0] + rect[2] && y < rect[1] + rect[3];
+
+// GNOME counts real pixels at 200% (unless it uses fractional scaling), and apps never do.
+const pixelsPerUnit = () => St.ThemeContext.get_for_stage(global.stage).scale_factor;
 
 export class MaximizeHover {
     constructor(settings) {
@@ -48,8 +52,9 @@ export class MaximizeHover {
         const frame = win.get_frame_rect();
         // Limit accessibility inspection to the top chrome and outer edges.
         // The accessibility control, rather than this filter, selects the button.
-        if (y < frame.y || y >= frame.y + 64 || x < frame.x || x >= frame.x + frame.width
-            || (x >= frame.x + 180 && x < frame.x + frame.width - 180))
+        const unit = pixelsPerUnit();
+        if (y < frame.y || y >= frame.y + 64 * unit || x < frame.x || x >= frame.x + frame.width
+            || (x >= frame.x + 180 * unit && x < frame.x + frame.width - 180 * unit))
             return null;
         const actor = win.get_compositor_private();
         let picked = global.stage.get_actor_at_pos(Clutter.PickMode.ALL, x, y);
@@ -93,10 +98,12 @@ export class MaximizeHover {
         const kind = this._kind(win);
         const space = this._captionSpace(win, kind);
         const box = [space.x, space.y, space.width, space.height];
+        const unit = pixelsPerUnit();
         const runtime = GLib.getenv('ZORIN11_RUNTIME_DIR')
             || GLib.build_filenamev([GLib.get_home_dir(), '.local/share/zorin11-hub']);
         const request = {kind, pid: win.get_pid(), title: win.get_title(),
-            width: space.width, height: space.height, x: x - space.x, y: y - space.y};
+            width: space.width / unit, height: space.height / unit,
+            x: (x - space.x) / unit, y: (y - space.y) / unit};
         let process;
         try {
             process = Gio.Subprocess.new(
@@ -129,7 +136,7 @@ export class MaximizeHover {
                 const current = this._captionSpace(win, kind);
                 if ([current.x, current.y, current.width, current.height].some((v, i) => v !== box[i]))
                     return;
-                const anchor = [box[0] + rect[0], box[1] + rect[1], rect[2], rect[3]];
+                const anchor = [box[0] + rect[0] * unit, box[1] + rect[1] * unit, rect[2] * unit, rect[3] * unit];
                 if (!contains(anchor, px, py))
                     return;
                 this._fired = anchor;

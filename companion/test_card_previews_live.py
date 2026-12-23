@@ -98,7 +98,7 @@ with tempfile.TemporaryFile() as log:
     # focus during validation. Production focus-loss dismissal is unchanged.
     def shell(*args,**kwargs):
         win,box=Multitasking.shell(m,*args,**kwargs)
-        m.saved_view=NS(alive=lambda:m.window is win,hold_focus=lambda:True)
+        m.saved_view=NS(alive=lambda:m.window is win,hold_focus=lambda:True,key=lambda _:False)
         return win,box
     m.shell=shell
     m.snap_groups=NS(prune=lambda:None,remember=lambda *_:None,forget=lambda *_:None)

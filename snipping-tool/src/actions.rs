@@ -3,7 +3,7 @@ use crate::{
     recording, Ui,
 };
 use gtk::prelude::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 impl Ui {
     pub fn preferences(&self) {
         let d = gtk::Dialog::with_buttons(
@@ -50,7 +50,8 @@ impl Ui {
         }
         d.close();
     }
-    pub fn capture_ready(&self, p: gdk_pixbuf::Pixbuf) {
+    /// `made` is the copy GNOME's picker has already saved, if any.
+    pub fn capture_ready(&self, p: gdk_pixbuf::Pixbuf, made: Option<PathBuf>) {
         self.clip.borrow_mut().take();
         self.record_mode.set_active(false);
         self.set_image(p.clone(), true);
@@ -59,7 +60,7 @@ impl Ui {
             self.copy();
         }
         if prefs.autosave {
-            match prefs.save_capture(&p) {
+            match prefs.keep_capture(&p, made.as_deref()) {
                 Ok(path) => {
                     if let Some(d) = self.doc.borrow_mut().as_mut() {
                         d.dirty = false;
@@ -72,6 +73,9 @@ impl Ui {
                     .status
                     .set_text(&format!("Auto-save failed: {e}. Use Save as.")),
             }
+        } else if let Some(file) = made {
+            // Automatic saving is off, so GNOME's copy goes too. The snip stays open, unsaved.
+            let _ = std::fs::remove_file(file);
         }
     }
     pub fn text_actions(self: &Rc<Self>) {
@@ -254,6 +258,7 @@ impl Ui {
     }
     pub fn record_area(self: &Rc<Self>, rect: crate::capture::Rect) {
         self.capturing.set(false);
+        self.window.show();
         let d = gtk::Dialog::with_buttons(
             Some("Record selected area"),
             Some(&self.window),
@@ -382,11 +387,12 @@ impl Ui {
         });
     }
     pub fn save_recording(&self) -> bool {
-        let clip = self.clip.borrow();
-        let Some(clip) = clip.as_ref() else {
+        // Win+Shift+S works while the dialogs below are open and may discard this recording, so
+        // only its path is kept here.
+        let Some(from) = self.clip.borrow().as_ref().map(|c| c.path.clone()) else {
             return false;
         };
-        let ext = clip.path.extension().unwrap_or_default().to_string_lossy();
+        let ext = from.extension().unwrap_or_default().to_string_lossy();
         let chooser = gtk::FileChooserDialog::new(
             Some("Save recording"),
             Some(&self.window),
@@ -433,11 +439,17 @@ impl Ui {
                     .map(|e| e.to_string_lossy().eq_ignore_ascii_case(ext.as_ref()))
                     .unwrap_or(false)
                 {
-                    match recording::save_clip(&clip.path, &path) {
+                    match recording::save_clip(&from, &path) {
                         Ok(()) => {
                             saved = true;
+                            if let Some(c) = self.clip.borrow_mut().as_mut() {
+                                c.saved |= c.path == from;
+                            }
                             self.status
                                 .set_text(&format!("Saved to {}", path.display()));
+                        }
+                        Err(_) if !from.exists() => {
+                            self.status.set_text("That recording was discarded.")
                         }
                         Err(e) => self.status.set_text(&e),
                     }

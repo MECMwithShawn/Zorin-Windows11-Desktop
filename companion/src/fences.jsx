@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import './fences.css';
 const send=(action,payload={})=>window.webkit.messageHandlers.desktop.postMessage(JSON.stringify({action,...payload}));
 const key=item=>item.id;
-const fileUri=path=>'file://'+path.split('/').map(encodeURIComponent).join('/');
+const fileUri=path=>'file://'+path.split('/').map(part=>{try{return encodeURIComponent(part);}catch{return encodeURIComponent(part.toWellFormed?.()??'');}}).join('/');
 // A new fence asks to be named before its component has mounted; remember it.
 let renameRequested=false;
 window.addEventListener('desktop-message',e=>{if(e.detail.type==='rename-fence'){renameRequested=true;window.dispatchEvent(new Event('fence-rename'));}});

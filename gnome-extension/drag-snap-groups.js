@@ -8,6 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const TILING_UUID = 'zorin-tiling-shell@zorinos.com';
 const TILING_SCHEMA = 'org.gnome.shell.extensions.zorin-tiling-shell';
 const SETTLE_TIME = 500_000; // Wayland clients may confirm their new frame asynchronously.
+const UNLOCK_TIME = 30_000_000; // After unlocking, the taskbar and Tiling Shell start again one by one.
 const FRAME_TOLERANCE = 2;
 
 function rectangle(x, y, width, height) {
@@ -49,8 +50,10 @@ function tryCapture(action) {
 }
 
 export class DragSnapGroups {
-    constructor(changed = () => {}) {
+    constructor(changed = () => {}, kept = null) {
         this._changed = changed;
+        this._kept = kept ?? [];
+        this._keptUntil = GLib.get_monotonic_time() + UNLOCK_TIME;
         this._injections = new InjectionManager();
         this._groups = new Set();
         this._placements = new Map();
@@ -74,7 +77,10 @@ export class DragSnapGroups {
             this._reset();
             this._sync();
         }, true);
-        this._connect(global.display, 'workareas-changed', () => this._queueUpdate());
+        this._connect(global.display, 'workareas-changed', () => {
+            this._putBack();
+            this._queueUpdate();
+        });
         this._connect(global.display, 'grab-op-begin', (_, window, op) => {
             if (window && (op & ~1024) === Meta.GrabOp.MOVING) {
                 this._cancelEdgeDrop(window);
@@ -102,7 +108,9 @@ export class DragSnapGroups {
         const popupPrototype = popup && Object.getPrototypeOf(popup);
         if (managerPrototype === this._managerPrototype && popupPrototype === this._popupPrototype)
             return;
-        this._reset();
+        // The lock screen switches Tiling Shell off as well, but it moves no windows.
+        if (!Main.sessionMode.isLocked)
+            this._reset();
         this._injections.clear();
         this._managerPrototype = managerPrototype;
         this._popupPrototype = popupPrototype;
@@ -128,6 +136,34 @@ export class DragSnapGroups {
                     return result;
                 });
         }
+        this._putBack();
+    }
+
+    // The groups as they are now, for the next instance after the lock screen.
+    kept() {
+        return [...this._kept, ...[...this._groups].map(group => ({...group, members: [...group.members]}))];
+    }
+
+    _putBack() {
+        // Wait for Tiling Shell and for the same work area, or the groups would be dropped again at once.
+        if (GLib.get_monotonic_time() > this._keptUntil)
+            this._kept = [];
+        if (!this._managerPrototype)
+            return;
+        this._kept = this._kept.filter(({members, ...group}) => {
+            const area = Main.layoutManager.monitors[group.monitor] && group.workspace.get_work_area_for_monitor(group.monitor);
+            if (!area || !sameFrame(area, group.workArea))
+                return true;
+            group.members = [];
+            for (const {window, rect, target, edgeFrame, placed} of members) {
+                if (!window.get_compositor_private() || !this._eligibleWindow(window, group.workspace))
+                    continue;
+                this._record(group, window, target, edgeFrame);
+                // A minimized window has no frame to compare, so its earlier answer stands.
+                Object.assign(this._placements.get(window), {rect, placed: placed && window.minimized, deadline: this._keptUntil});
+            }
+            return false;
+        });
     }
 
     _readDrop(manager, window) {

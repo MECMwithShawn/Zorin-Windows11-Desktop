@@ -35,6 +35,22 @@ class ProfileTests(unittest.TestCase):
     def apply(self, name):
         return m.activate(m.preview(name))
 
+    def test_power_source_ignores_a_wireless_mouse(self):
+        import hardware_controls
+        root = self.config/'supply'
+        def add(name, **files):
+            (root/name).mkdir(parents=True)
+            for key, value in files.items():
+                (root/name/key).write_text(value+'\n')
+        with patch.object(hardware_controls, 'POWER_SUPPLY', root):
+            add('hidpp_battery_0', type='Battery', scope='Device', status='Discharging', online='1')
+            self.assertIsNone(watcher.power())
+            add('BAT0', type='Battery', status='Discharging')
+            add('AC', type='Mains', online='0')
+            self.assertEqual(watcher.power(), 'battery')
+            (root/'AC/online').write_text('1\n')
+            self.assertEqual(watcher.power(), 'ac')
+
     def test_preview_all_profiles_and_undo(self):
         self.use_fake()
         for profile in m.PROFILES:

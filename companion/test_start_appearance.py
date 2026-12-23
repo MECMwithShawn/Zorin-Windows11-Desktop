@@ -26,11 +26,10 @@ class StartAppearanceTests(unittest.TestCase):
             patcher = patch.object(app, name, value); patcher.start(); self.addCleanup(patcher.stop)
         self.hub = SimpleNamespace(start_preferences=Preferences(self.root/'prefs.json', []))
         self.hub.start_button_file = lambda: app.Hub.start_button_file(self.hub)
-        self.hub.extension_settings = app.Hub.extension_settings
+        # Never the signed-in desktop's own settings, whatever else this process has loaded.
+        self.hub.extension_settings = lambda _key: self.settings if app.is_gnome() else None
         self.settings = Gio.Settings.new_full(Gio.SettingsSchemaSource.new_from_directory(
-            str(schemas), Gio.SettingsSchemaSource.get_default(), False).lookup('org.gnome.shell.extensions.zorin11', False), None, None)
-        # The memory backend is shared by every test in this process.
-        self.settings.reset('start-button')
+            str(schemas), Gio.SettingsSchemaSource.get_default(), False).lookup('org.gnome.shell.extensions.zorin11', False), Gio.memory_settings_backend_new(), None)
 
     def choose(self, button):
         self.hub.start_preferences.change('button', value=button)

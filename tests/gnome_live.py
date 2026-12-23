@@ -18,6 +18,7 @@ import time
 ROOT=Path(__file__).resolve().parents[1]
 COMPANION=ROOT/'companion'
 UUID='zorin11@zorin-os-fixes'
+os.environ.setdefault('ZORIN11_BRIDGE_TESTS',str(ROOT))  # Lets tests use the desktop bridge.
 
 
 def until(fn,seconds=15):
@@ -186,6 +187,18 @@ w.destroy()
         until(lambda: all(p['windowsStartVisible'] and not p['zorinStartVisible'] for p in call('panels')))
         panels=call('panels');assert panels and all(p['windowsStartVisible'] and not p['zorinStartVisible'] for p in panels),panels
         print('Single Start button and transparent desktop theme: passed',flush=True)
+        # Our overlay must let go of each replaced theme, or no later theme can load.
+        user_theme=Gio.Settings.new('org.gnome.shell.extensions.user-theme')
+        for name in ('ZorinBlue-Light','ZorinBlue-Dark','ZorinBlue-Light','ZorinBlue-Dark'):
+            user_theme.set_string('name',name);Gio.Settings.sync();time.sleep(.8)
+        assert 'Error opening file' not in (temp/'shell.log').read_text(),(temp/'shell.log').read_text()[-3000:]
+        user_theme.reset('name');Gio.Settings.sync();time.sleep(.5)
+        print('Four theme changes in a row: passed',flush=True)
+        ask="import sys;sys.path.insert(0,%r);from gnome_bridge import call;print(call(sys.argv[1]))"%str(COMPANION)
+        stranger=lambda op:subprocess.run(['/usr/bin/python3','-c',ask,op],env=env,capture_output=True,text=True)
+        assert stranger('snapshot').returncode and 'AccessDenied' in stranger('snapshot').stderr
+        assert stranger('snap-suggestions-ready').returncode==0
+        print('Other programs cannot list windows: passed',flush=True)
         subprocess.run(['/usr/bin/python3', str(COMPANION / 'test_native.py')], env=env, check=True)
         print('Companion desktop entries and settings tools can open native Wayland apps: passed', flush=True)
         app_log=(temp/'app.log').open('w')
@@ -196,7 +209,7 @@ w.destroy()
         command('--explorer','::computer');time.sleep(2)
         if fractional:
             def start_rect():
-                return next((w['rect'] for w in call('snapshot')['windows'] if w['title']=='Zorin 11 Start'), None)
+                return next((w['rect'] for w in call('snapshot')['windows'] if w['title'] in ('Zorin 11 Start', 'Zorin 11 Search')), None)
             until(lambda: len(call('panels')) == 2)
             until(lambda: call('test-midnight') == [True, True])
             print('Midnight Acrylic on both taskbars: passed', flush=True)
@@ -220,7 +233,7 @@ w.destroy()
                     assert 0 <= y and y + height <= offset, (button, y, height, offset)
                 else:
                     assert y >= offset, (button, y, height, offset)
-                command('--toggle-start')
+                command('--search' if button == 'search' else '--toggle-start')
                 until(lambda: start_rect() is None)
                 time.sleep(.6)  # Let the XWayland unmap and focus transfer finish.
             print('Second panel Start and Search, primary keyboard shortcut: passed', flush=True)

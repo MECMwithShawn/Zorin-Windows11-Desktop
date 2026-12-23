@@ -3,7 +3,7 @@ use gio::prelude::*;
 use std::{
     io::Write,
     os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
@@ -71,7 +71,23 @@ impl Preferences {
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
-    pub fn save_capture(&self, p: &Pixbuf) -> Result<PathBuf, String> {
+    /// `made` is the copy GNOME's picker has already saved. Keep that one if it is in the chosen
+    /// folder, or replace it with one that is, so each snip is saved once.
+    pub fn keep_capture(&self, p: &Pixbuf, made: Option<&Path>) -> Result<PathBuf, String> {
+        let real = |folder: &Path| folder.canonicalize().ok();
+        if let Some(file) = made {
+            let folder = file.parent().and_then(real);
+            if folder.is_some() && folder == real(&self.folder) {
+                return Ok(file.into());
+            }
+        }
+        let path = self.save_capture(p)?;
+        if let Some(file) = made {
+            let _ = std::fs::remove_file(file);
+        }
+        Ok(path)
+    }
+    fn save_capture(&self, p: &Pixbuf) -> Result<PathBuf, String> {
         std::fs::create_dir_all(&self.folder).map_err(|e| e.to_string())?;
         let name = format!(
             "Screenshot {} {}.png",
@@ -233,5 +249,38 @@ mod tests {
         assert_eq!(r.words.len(), 3);
         assert_eq!(r.private_boxes().len(), 2);
         assert_eq!(r.text, "user@example.com\n303-555-0142\nHello");
+    }
+    #[test]
+    fn each_snip_is_saved_once() {
+        let root = std::env::temp_dir().join(format!("snip-{}", glib::uuid_string_random()));
+        let (gnome, chosen) = (root.join("Screenshots"), root.join("Chosen"));
+        std::fs::create_dir_all(&gnome).unwrap();
+        let p = Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, false, 8, 4, 4).unwrap();
+        let count = |d: &Path| std::fs::read_dir(d).map(|d| d.count()).unwrap_or(0);
+        let made = gnome.join("Screenshot from GNOME.png");
+        p.savev(&made, "png", &[]).unwrap();
+        let mut prefs = Preferences {
+            autosave: true,
+            autocopy: false,
+            folder: root.join("Chosen/../Screenshots"),
+        };
+        std::fs::create_dir_all(&chosen).unwrap();
+        // The same folder, written differently: GNOME's file is the one that stays.
+        assert_eq!(prefs.keep_capture(&p, Some(&made)).unwrap(), made);
+        assert_eq!(count(&gnome), 1);
+        // Another folder: one file there, none left behind.
+        prefs.folder = chosen.clone();
+        let kept = prefs.keep_capture(&p, Some(&made)).unwrap();
+        assert_eq!(kept.parent().unwrap(), chosen);
+        assert_eq!((count(&gnome), count(&chosen)), (0, 1));
+        // X11 captures come without a file.
+        prefs.keep_capture(&p, None).unwrap();
+        assert_eq!(count(&chosen), 2);
+        // GNOME's file stays when the chosen folder can't be used.
+        p.savev(&made, "png", &[]).unwrap();
+        prefs.folder = kept.join("not a folder");
+        assert!(prefs.keep_capture(&p, Some(&made)).is_err());
+        assert!(made.exists());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

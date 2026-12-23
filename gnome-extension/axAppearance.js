@@ -176,7 +176,10 @@ export class AppearanceOverlay {
         const file = this._sheet;
         this._sheet = null;
         try {
-            this._theme.unload_stylesheet(file);
+            // A light, dark or accent change replaces the Shell theme, which copies this sheet.
+            // Left there, every later theme would try to load the deleted file and fail.
+            for (const theme of new Set([this._theme, this._context.get_theme()]))
+                theme?.unload_stylesheet(file);
         } finally {
             file.delete(null);
         }

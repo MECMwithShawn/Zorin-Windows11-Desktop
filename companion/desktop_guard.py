@@ -15,7 +15,8 @@ UUID = 'zorin11@zorin-os-fixes'
 BACKUP = Path.home()/'.config/zorin11-gnome/integration-backup.json'
 ENABLED = 1  # GNOME Shell's ExtensionState
 KEYS = {
-    'org.gnome.shell.keybindings': ('toggle-application-view', 'focus-active-notification'),
+    'org.gnome.shell.keybindings': ('toggle-application-view', 'focus-active-notification', 'toggle-quick-settings'),
+    'org.gnome.shell.extensions.zorin-taskbar': ('intellihide-key-toggle',),
     'org.gnome.desktop.wm.keybindings': ('switch-applications', 'switch-applications-backward',
                                          'switch-windows', 'switch-windows-backward'),
 }
@@ -48,10 +49,14 @@ def restore_shortcuts(path=BACKUP):
     except (OSError, ValueError, KeyError, TypeError):
         records = {}
     restored = []
+    source = Gio.SettingsSchemaSource.get_default()
     for schema, keys in KEYS.items():
+        spec = source.lookup(schema, True)
+        if spec is None:
+            continue
         settings = Gio.Settings.new(schema)
         for key in keys:
-            if settings.get_strv(key):
+            if not spec.has_key(key) or settings.get_strv(key):
                 continue
             old = GLib.Variant.parse(None, records[schema, key], None, None) if (schema, key) in records else settings.get_default_value(key)
             if old.unpack() and settings.set_value(key, old):

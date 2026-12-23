@@ -82,15 +82,19 @@ If your assistant only chats and cannot run commands, follow the steps above you
 - **Your account:** the desktop extensions, the Start, Explorer and Settings companion, icons, fonts and tools go into your home folder. Taskbar, theme and shortcut settings are changed, with the old values saved in `~/.config/zorin11-gnome/`.
 - **Lock screen:** it gets a Windows 11 look with the wallpaper that came with Zorin. Unlocking still uses your normal password. Daily Spotlight or Bing photos start only if you choose them in **Lock screen settings**.
 - **Running in the background:** the desktop companion, an update checker that notifies you about system updates but installs nothing, low-priority jobs that prepare photo thumbnails and keep the search index current, and a small sign-out cleanup. You can turn off the update checker in **Settings → Software Update**.
-- **Search index:** a private list of your file names, plus the words in your documents, is kept in `~/.cache/zorin11-hub` and only your account can read it. Nothing is sent anywhere. **Settings → Search & Start** lets you exclude folders or turn off searching inside documents. Undoing the theme deletes the index.
+- **Search index:** a private list of your file names, plus the words in your documents, is kept in `~/.cache/zorin11-hub` and only your account can read it. Nothing is sent anywhere. **Settings → Search & Start** lets you exclude folders or turn off searching inside documents. Undoing the theme deletes the index and the prepared thumbnails.
 - **Not changed:** your documents, desktop wallpaper, sign-in screen and passwords. Other accounts on the computer keep their own desktop.
 
-Hardware monitoring, scheduled updates, security-key sign-in and snapshots before updates are optional extras with their own setup. They stay off until you set them up.
+Hardware monitoring, scheduled updates, security-key sign-in and snapshots before updates are optional extras with their own setup. They stay off until you set them up. If you use scheduled updates, save your schedule again in **Settings → Software Update** when an update of the theme tells you to: that part runs as administrator, so it is only replaced when you confirm it.
 
 ## Update
 
 ```bash
 cd ~/Zorin-Windows11-Desktop && git pull
+```
+
+```bash
+./install-system-deps.sh
 ```
 
 ```bash
@@ -101,7 +105,7 @@ python3 setup.py preview
 python3 setup.py install
 ```
 
-`preview` lists the installed files that will be replaced. If you edited any of them, copies are kept in `~/.local/state/zorin11-gnome/upgrades/`. Your Start pins, Desktop Groups and saved layouts are kept, and so are choices you made after installing, such as light mode, icons, taskbar layout and extensions you turned off. Sign out and back in afterwards.
+The second command adds any system packages the new version needs. It asks for your password. `preview` lists the installed files that will be replaced. If you edited any of them, copies are kept in `~/.local/state/zorin11-gnome/upgrades/`. Your Start pins, Desktop Groups and saved layouts are kept, and so are choices you made after installing, such as light mode, icons, taskbar layout, and extensions and background services you turned off. If you changed the WezTerm settings, your version stays. If you set up the YubiKey helper or the start-up switch, their programs are updated too; your registered key and its settings are not touched. The first search after some updates can take a few minutes while the index is built again. Sign out and back in afterwards.
 
 ## Undo it
 
@@ -109,7 +113,7 @@ python3 setup.py install
 cd ~/Zorin-Windows11-Desktop && python3 setup.py restore
 ```
 
-Sign out and back in to finish. Settings you changed yourself after installing are left as they are, and system packages and downloaded tools stay installed. If you deleted the project folder, run this instead:
+Sign out and back in to finish. Settings you changed yourself after installing, your pinned apps and your own extensions are left as they are, and system packages and downloaded tools stay installed. If you deleted the project folder, run this instead:
 
 ```bash
 python3 ~/.local/share/zorin11-hub/gnome_install.py restore

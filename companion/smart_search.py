@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sqlite3
 import time
+import unicodedata
 
 from file_index import KIND_NAMES, KIND_OF, KINDS, connect, indexed_text, normalized
 from start_preferences import excluded
@@ -36,6 +37,10 @@ SAME = [  # Words people use for the same document.
 FILLER = set('a an the my of in for with and from to find show me search file files all that i on by named called'.split())
 DAYS = {'any': None, 'today': 1, 'week': 7, 'month': 31, 'year': 365}
 LETTERS = 'abcdefghijklmnopqrstuvwxyz'
+# Writing without spaces between words, by the start of its letters' Unicode names.
+UNSPACED = ('CJK', 'HIRAGANA', 'KATAKANA', 'HANGUL', 'THAI', 'LAO', 'KHMER', 'MYANMAR')
+# Every three letters in a row that the index holds, with the files they are in.
+PIECES = 'CREATE VIRTUAL TABLE temp.pieces USING fts5vocab(main, names, instance)'
 
 
 def types_for(word):
@@ -100,6 +105,7 @@ def parse(query, now=None):
             continue
         keep.append(word)
     terms = [t for word in keep for t in normalized(word).split()]
+    result['exact'] = [w for w in keep if re.fullmatch(r'\w{1,3}(\+\+|#)', w)]
     result['terms'] = [t for t in terms if t not in FILLER] or (terms if not (result['exts'] or result['category'] or result['since']) else [])
     if result['exts']:
         result['labels'].insert(0, ', '.join(e.upper() for e in result['exts'][:3]))
@@ -114,6 +120,29 @@ def literal(query):
 
 def alternatives(term):
     return [term, *(other for group in SAME if term in group for other in group if other != term)]
+
+
+def unspaced(term):
+    return any(unicodedata.name(c, '').startswith(UNSPACED) for c in term)
+
+
+def short(term):
+    """Too short for grams(): one letter, or two that may be found in the middle of a name."""
+    return len(term) == 1 or len(term) == 2 and unspaced(term)
+
+
+def narrow(wanted):
+    """Conditions for short words, and for names such as C++ and C#."""
+    conditions, values = [], []
+    for term in filter(short, wanted['terms']):
+        # All pieces that begin with the word; a space first means the start of a word.
+        first = term if unspaced(term) else ' ' + term
+        conditions.append('f.id IN (SELECT doc FROM pieces WHERE term>=? AND term<?)')
+        values += [first, first + '\U0010ffff']
+    for exact in wanted.get('exact', ()):
+        conditions.append("f.name LIKE ? ESCAPE '\\'")
+        values.append('%' + re.sub(r'([%_\\])', r'\\\1', exact) + '%')
+    return ''.join(' AND ' + c for c in conditions), values
 
 
 def grams(text):
@@ -137,7 +166,7 @@ def found(text, term):
     """2 when a word starts with the term, 1 inside a word, 0.5 for a synonym."""
     if ' ' + term in text:
         return 2
-    if len(term) > 2 and term in text:
+    if (len(term) > 2 or not term.isascii()) and term in text:
         return 1
     return .5 if any(f' {other} ' in text for other in alternatives(term)[1:]) else 0
 
@@ -229,14 +258,16 @@ def rows_for(db, wanted, where, values, sort):
             where += ' AND f.kind IN (2,3,4,5)'  # Documents, photos, videos and music.
         return db.execute(f"SELECT {COLUMNS} FROM files f JOIN dirs d ON d.id=f.dir WHERE f.project=0{where} "
                           f"ORDER BY {order or 'f.mtime DESC'} LIMIT {CANDIDATES}", values).fetchall()
-    match = ' AND '.join(filter(None, map(expression, wanted['terms'])))
-    if not match:
+    match = ' AND '.join(filter(None, (expression(t) for t in wanted['terms'] if not short(t))))
+    extra, more = narrow(wanted)
+    if not match and not extra:
         return []
     first = wanted['terms'][0]
     return db.execute(
-        f'''SELECT {COLUMNS} FROM names JOIN files f ON f.id=names.rowid JOIN dirs d ON d.id=f.dir WHERE names MATCH ?{where}
+        f'''SELECT {COLUMNS} FROM {'names JOIN files f ON f.id=names.rowid' if match else 'files f'} JOIN dirs d ON d.id=f.dir
+            WHERE {'names MATCH ?' if match else '1'}{where}{extra}
             ORDER BY {order or 'lower(substr(f.name,1,?))=? DESC,f.project,f.kind IN (0,7),f.mtime DESC'} LIMIT {CANDIDATES}''',
-        (match, *values, *(() if order else (len(first), first)))).fetchall()
+        (*([match] if match else []), *values, *more, *(() if order else (len(first), first)))).fetchall()
 
 
 def document_rows(db, wanted, where, values):
@@ -263,7 +294,7 @@ def collect(db, wanted, category, ext, since, sort, now):
     rows = rows_for(db, wanted, where, values, sort)
     limited = len(rows) == CANDIDATES
     inside = {}
-    if wanted['terms'] and category != 'folder' and db.execute('SELECT 1 FROM contents LIMIT 1').fetchone():
+    if wanted['terms'] and category != 'folder' and not wanted.get('exact') and db.execute('SELECT 1 FROM contents LIMIT 1').fetchone():
         more, inside = document_rows(db, wanted, where, values)
         known = {row[0] for row in rows}
         rows += [row for row in more if row[0] not in known]
@@ -317,6 +348,7 @@ def search(query, cancelled, *, category=None, ext=None, modified='any', sort='b
     db = connect(index, readonly=True)
     try:
         db.set_progress_handler(cancelled.is_set, 50000)
+        db.execute(PIECES)
         ready = db.execute("SELECT value FROM meta WHERE key='ready'").fetchone() is not None
         wanted = literal(query) if exact else parse(query, datetime.fromtimestamp(now))
         if category:

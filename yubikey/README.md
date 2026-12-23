@@ -28,13 +28,20 @@ sudo apt install libpam-u2f pamu2fcfg
   saved password is tried once, then it's back to typing. At sign-in, `keyring_unlock.py unlock`
   opens that same prompt, so there's one prompt and one touch however the apps start. Without
   the extension it falls back to its own "insert" and "touch" dialogs.
-- **Login apps wait:** setup.sh adds a `zorin11-yubikey-wait.conf` drop-in
-  (`ExecStartPre=keyring_unlock.py wait`) to CloudDrive, its tray, Messages and the
-  `alienware-rdp` system unit: each holds off until the keyring opens, the unlock attempt ends
+- **Only the keyring service gets an answer:** any program can open a prompt that says it is for a
+  keyring, and GNOME returns the typed password to that program. While the extension runs,
+  `keyring_unlock.py watch` follows who opens prompts, and the touch is offered only when it was
+  GNOME's keyring service. Any other prompt has no YubiKey hint and is left to typing: don't type
+  your password into one you didn't expect.
+- **Login apps wait:** list your own services that read the keyring at sign-in, one per line, in
+  `~/.config/zorin11-hub/yubikey-wait-units` (write `system:name` for a system unit that runs as
+  you). setup.sh adds a `zorin11-yubikey-wait.conf` drop-in
+  (`ExecStartPre=keyring_unlock.py wait`) to each: it holds off until the keyring opens, the unlock attempt ends
   (key missing, Cancel), or 180 s pass, then starts as normal. `./setup.sh waits` installs only
   these.
 - Touch only, no PIN: anyone holding both the laptop and the key can use them. A program running
-  as you can start `sudo` and make the key blink - touch it only when you started something.
+  as you can start `sudo`, or ask the key itself, and make it blink - touch it only when you started
+  something.
 
 Tests: `python3 -m unittest tests.test_yubikey` (the keyring part runs against a private
 gnome-keyring-daemon in its own D-Bus session) and `python3 tests/yubikey_prompt_live.py` (GNOME's

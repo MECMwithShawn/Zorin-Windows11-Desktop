@@ -8,6 +8,7 @@ import subprocess
 import dbus
 from panel_layout import find_panel, plan
 import appearance
+import hardware_controls
 import window_style
 import taskbar_build
 
@@ -76,7 +77,7 @@ def upgrade():
         types={i:str(properties.get(f'/plugins/plugin-{i}','')) for i in ids}
         if manifest.get('notification_plugin') in ids:
             types[manifest['notification_plugin']]='notification-plugin'
-        battery=any(p.read_text().strip()=='Battery' for p in Path('/sys/class/power_supply').glob('*/type'))
+        battery=any((s/'type').read_text().strip()=='Battery' for s in hardware_controls.power_supplies())
         layout=plan(ids,types,start,quick,search,allocate,battery)
         clock,tray,dock,notification=(layout[k] for k in ('clock','tray','dock','notification'))
         if notification is None:

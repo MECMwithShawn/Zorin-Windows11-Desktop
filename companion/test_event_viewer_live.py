@@ -214,6 +214,10 @@ try:
     window.scopes.select_row(window.scopes.get_row_at_index(2))
     ready()
     assert len(window.store) == 1 and '_TRANSPORT=kernel' in queries()[-1]['args']
+    # Ctrl+click and Ctrl+Space must not leave the window without a chosen log.
+    window.scopes.get_selected_row().grab_focus()
+    window.scopes.emit('toggle-cursor-row')
+    assert window.scopes.get_selected_row()
     for value, arg in [('previous', '--boot=-1'), ('hour', '--since=-1 hour'),
                        ('day', '--since=-24 hours'), ('boot', '--boot=0')]:
         window.period.set_active_id(value)

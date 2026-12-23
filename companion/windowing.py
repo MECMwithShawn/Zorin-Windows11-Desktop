@@ -90,9 +90,14 @@ class Windows:
         if not surface.get_mapped() or not surface.get_window():return None
         return self.get(surface.get_window().get_xid())
 
+    def in_view(self,w):
+        """Whether a window shows on this desktop, so that focusing it moves nothing."""
+        return not w.is_minimized() and w.is_in_viewport(self.screen.get_active_workspace())
+
     def active(self):
-        self.screen.force_update();w=self.screen.get_active_window()
-        return WindowRef(self,w.get_xid()) if self.eligible(w) else next(iter(self.windows()),None)
+        # The news of the last focus change can still be on its way, so note it here too.
+        self.screen.force_update();self.changed();w=self.screen.get_active_window()
+        return WindowRef(self,w.get_xid()) if self.eligible(w) else next(filter(self.in_view,self.windows()),None)
 
     def timestamp(self):
         return GdkX11.x11_get_server_time(Gdk.get_default_root_window())
@@ -127,7 +132,7 @@ class Windows:
             current=self.get(xid)
             if not current:return False
             attempts[0]+=1
-            if current.is_maximized() and attempts[0]<15:return True
+            if (current.is_maximized_horizontally() or current.is_maximized_vertically()) and attempts[0]<15:return True
             x,y,width,height=map(int,rect)
             current.set_geometry(Wnck.WindowGravity.STATIC,
                 Wnck.WindowMoveResizeMask.X|Wnck.WindowMoveResizeMask.Y|Wnck.WindowMoveResizeMask.WIDTH|Wnck.WindowMoveResizeMask.HEIGHT,
