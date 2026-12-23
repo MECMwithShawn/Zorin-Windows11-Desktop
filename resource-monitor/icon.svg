@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="low" x2="100%" y2="100%">
+      <stop stop-color="#50e6ff"/>
+      <stop offset="1" stop-color="#24b5ef"/>
+    </linearGradient>
+    <linearGradient id="mid" x2="100%" y2="100%">
+      <stop stop-color="#2bb6f3"/>
+      <stop offset="1" stop-color="#1697e6"/>
+    </linearGradient>
+    <linearGradient id="high" x2="100%" y2="100%">
+      <stop stop-color="#018ae1"/>
+      <stop offset="1" stop-color="#006ac7"/>
+    </linearGradient>
+    <linearGradient id="face" x2="100%" y2="100%">
+      <stop stop-color="#0e65b7"/>
+      <stop offset="1" stop-color="#104c97"/>
+    </linearGradient>
+    <clipPath id="scale">
+      <path d="M35.273 225.502A120 120 0 1 1 220.727 225.502
+               A10.667 10.667 0 0 1 204.941 226.274L128 149.333 51.059 226.274
+               A10.667 10.667 0 0 1 35.273 225.502Z"/>
+    </clipPath>
+    <filter id="lift" x="-25%" y="-30%" width="150%" height="160%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#scale)">
+    <rect width="256" height="256" fill="url(#mid)"/>
+    <path fill="url(#low)" d="M0 0H16L128 149.333V240H0Z"/>
+    <path fill="url(#high)" d="M256 0H240L128 149.333V240H256Z"/>
+  </g>
+  <circle cx="128" cy="149.333" r="80" fill="url(#face)"/>
+  <g transform="translate(0 4)" fill="#052e6b" opacity=".32" filter="url(#lift)">
+    <path transform="matrix(.8 -.6 .6 .8 128 149.333)" d="M0 -16 104 -5.333V5.333L0 16Z"/>
+    <circle cx="128" cy="149.333" r="26.667"/>
+  </g>
+  <g fill="#fff">
+    <path transform="matrix(.8 -.6 .6 .8 128 149.333)" d="M0 -16 104 -5.333V5.333L0 16Z"/>
+    <circle cx="128" cy="149.333" r="26.667"/>
+  </g>
+  <circle cx="128" cy="149.333" r="10.667" fill="#1059a7"/>
+</svg>

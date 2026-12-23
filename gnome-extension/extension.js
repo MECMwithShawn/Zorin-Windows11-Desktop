@@ -467,10 +467,11 @@ export default class Zorin11 extends Extension {
                 case 'zorin-appearance': return {title: 'Personalize', cmd: this._openSettings('personalization')};
                 case 'nautilus': return {title: 'File Explorer', cmd: this._companion('--explorer')};
                 case 'gnome-system-monitor': {
-                    // Mission Center is optional, so keep the original without it.
-                    const id = 'io.missioncenter.MissionCenter.desktop';
-                    return Shell.AppSystem.get_default().lookup_app(id)
-                        ? {title: 'Task Manager', cmd: ['/usr/bin/gtk-launch', id]} : info;
+                    // Both are optional, so keep the original without them.
+                    const apps = Shell.AppSystem.get_default();
+                    const [id, title] = [['zorin11-resource-monitor.desktop', 'Resource Monitor'],
+                        ['io.missioncenter.MissionCenter.desktop', 'Task Manager']].find(([app]) => apps.lookup_app(app)) ?? [];
+                    return id ? {title, cmd: ['/usr/bin/gtk-launch', id]} : info;
                 }
                 default: return info;
                 }

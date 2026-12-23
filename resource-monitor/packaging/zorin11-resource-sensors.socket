@@ -1,0 +1,13 @@
+[Unit]
+Description=Root-only sensor readings for Resource Monitor
+
+[Socket]
+ListenStream=/run/zorin11-resource-sensors.sock
+SocketUser=root
+SocketGroup=adm
+SocketMode=0660
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,39 @@
+[Unit]
+Description=Sensor reader for one Resource Monitor window
+CollectMode=inactive-or-failed
+Wants=modprobe@msr.service
+After=modprobe@msr.service
+
+[Service]
+ExecStart=/usr/local/libexec/zorin11-resource-sensors
+StandardInput=null
+StandardOutput=socket
+StandardError=journal
+Nice=5
+MemoryMax=96M
+TasksMax=8
+# Raw register and drive health access need these two; everything else is dropped.
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_SYS_ADMIN
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=char-cpu/msr r
+DeviceAllow=char-nvme r
+DeviceAllow=block-blkext r
+DeviceAllow=block-sd r
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native

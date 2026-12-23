@@ -1,0 +1,34 @@
+[package]
+name = "zorin11-resource-monitor"
+description = "System resources and every hardware sensor, for the Windows 11 theme on Zorin OS"
+version = "1.0.0"
+edition = "2024"
+
+[lib]
+name = "monitor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zorin11-resource-monitor"
+path = "src/main.rs"
+
+# Root-only readings (CPU voltage, watts, drive health), started by systemd.
+[[bin]]
+name = "zorin11-resource-sensors"
+path = "src/bin/sensors.rs"
+
+[dependencies]
+eframe = { version = "=0.36.2", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+libc = "0.2"
+nvml-wrapper = "0.13"
+rustix = { version = "=1.1.6", features = ["fs"] }
+serde_json = "1"
+
+[features]
+# Test builds only: saves a picture of every page to $RESOURCE_MONITOR_SHOTS.
+shots = []
+
+[profile.release]
+strip = true
+opt-level = 3
+lto = "thin"

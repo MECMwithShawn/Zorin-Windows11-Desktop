@@ -54,6 +54,7 @@ def session(temp,output):
     (fixture/'extension.js').write_text(FIXTURE_JS)
     apps=temp/'data/applications';apps.mkdir()
     (apps/'io.missioncenter.MissionCenter.desktop').write_text('[Desktop Entry]\nType=Application\nName=Task Manager\nExec=/bin/true\n')
+    (apps/'zorin11-resource-monitor.desktop').write_text('[Desktop Entry]\nType=Application\nName=Resource Monitor\nExec=/bin/true\n')
     def setting(schema,key,value=None):
         if value is not None:subprocess.run(['gsettings','set',schema,key,value],check=True)
         text=subprocess.check_output(['gsettings','get',schema,key],text=True).strip()
@@ -107,7 +108,10 @@ def session(temp,output):
         setting(*quick,"['<Super>q']");test('enable '+UUID);until(lambda:test()['state']==1)
         check(setting(*quick)==['<Super>q'],'A Quick Settings key moved elsewhere is kept')
         test('menu');items=test()['menu']
-        check(items==['Task Manager','File Explorer','Settings','Personalize','Other'],f'Taskbar menu: {items}')
+        check(items==['Resource Monitor','File Explorer','Settings','Personalize','Other'],f'Taskbar menu: {items}')
+        monitor=temp/'data/applications/zorin11-resource-monitor.desktop';monitor.unlink()
+        def without():test('menu');return test()['menu'][0]=='Task Manager'
+        check(soon(without),'Without Resource Monitor that entry opens Task Manager')
         if 'File Explorer' in items:
             opened.unlink(missing_ok=True);test('open File_Explorer');until(opened.exists)
             check(opened.read_text().split()==['--explorer'],'Files opens File Explorer')

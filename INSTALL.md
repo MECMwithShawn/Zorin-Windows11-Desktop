@@ -107,6 +107,32 @@ python3 setup.py install
 
 The second command adds any system packages the new version needs. It asks for your password. `preview` lists the installed files that will be replaced. If you edited any of them, copies are kept in `~/.local/state/zorin11-gnome/upgrades/`. Your Start pins, Desktop Groups and saved layouts are kept, and so are choices you made after installing, such as light mode, icons, taskbar layout, and extensions and background services you turned off. If you changed the WezTerm settings, your version stays. If you set up the YubiKey helper or the start-up switch, their programs are updated too; your registered key and its settings are not touched. The first search after some updates can take a few minutes while the index is built again. Sign out and back in afterwards.
 
+## Add Resource Monitor
+
+An optional app that shows every temperature, voltage, fan, clock and power reading your computer reports, with graphs. It needs Rust 1.95 or newer to build. Zorin OS 18 has that as an extra package:
+
+```bash
+sudo apt install cargo-1.97 rustc-1.97
+```
+
+```bash
+cd ~/Zorin-Windows11-Desktop && python3 resource_monitor_install.py
+```
+
+Open **Resource Monitor** from Start. After your next sign-in it also takes the System Monitor place in the taskbar's right-click menu. Task Manager stays in Start.
+
+Linux only lets administrators read processor voltage, processor watts, memory module details, drive health and BIOS settings. To see those too, install a small reader that runs only while the window is open:
+
+```bash
+sudo apt install smartmontools
+```
+
+```bash
+cd ~/Zorin-Windows11-Desktop && sudo /usr/bin/python3 -I resource_monitor_install.py --sensors
+```
+
+After an update of the theme, run the same commands again. `python3 resource_monitor_install.py --remove` takes the app out, and `sudo /usr/bin/python3 -I resource_monitor_install.py --remove-sensors` takes the reader out. Undoing the theme does not remove them.
+
 ## Undo it
 
 ```bash

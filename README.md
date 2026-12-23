@@ -446,6 +446,14 @@ HEIC and HEIF photos are supported in Explorer thumbnails, the Preview pane and 
 
 AAE files contain Apple Photos edit instructions. Selecting one in Explorer's Preview pane finds a same-name HEIC/HEIF, JPEG or PNG in that folder and shows it with an explicit **Original photo** notice. Apple adjustments are not applied. Missing originals get an explanation; sidecar contents are never interpreted or used as paths, and sibling lookup is bounded.
 
+## Resource Monitor (optional)
+
+A native Rust window with nine pages: Overview, Processor, Graphics, Memory, Storage, Network, Power and battery, All sensors and Programs. It shows each core's load, clock and temperature, every fan, voltage and watt the hardware reports, battery health, and up to an hour of graphs. **All sensors** lists every reading with its lowest, average and highest value and saves them to a CSV file. **Programs** can end a program after asking.
+
+Readings come from Linux itself and the NVIDIA driver. What a computer does not report is left out, so the list differs between machines. Nothing is sent anywhere. [INSTALL.md](INSTALL.md#add-resource-monitor) has the setup steps and [its own README](resource-monitor/README.md) explains the sensor reader.
+
+Checks: `cargo test --locked --manifest-path resource-monitor/Cargo.toml` and `/usr/bin/python3 -m unittest tests.test_resource_monitor`.
+
 ## Axentra SnippingTool (Rust)
 
 Open **Axentra SnippingTool** from Start, use **Win+Shift+S** for a screenshot or **Win+Shift+R** for recording (press again to stop). Quick Settings → Screenshot opens the same app. The native Rust/GTK editor follows the [Microsoft Snipping Tool guide](https://support.microsoft.com/en-us/windows/apps/use-snipping-tool-to-capture-screenshots) with Linux-native capture, permission, sharing and printing services.
