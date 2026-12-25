@@ -2,6 +2,8 @@
 
 **GNOME is the primary desktop.** The same installer detects Zorin 18 GNOME or Zorin Lite/Xfce and installs the matching integration. The shared companion provides the Windows 11-style Start menu, File Explorer, Settings, Quick Settings, notification/calendar flyout, Desktop Groups and multitasking UI.
 
+**[See the full feature list](FEATURES.md)**
+
 ## Install
 
 You need **Zorin OS 18** with its standard GNOME desktop. Open Terminal and run these one at a time, as your normal user:
